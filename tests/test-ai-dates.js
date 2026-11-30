@@ -57,8 +57,14 @@ const DB = {
     'u-prep': { id: 'u-prep', major: 'MEEN', plan_ver: 'new', is_pro: true, prep: true },
     'u-empty': { id: 'u-empty', major: 'MEEN', plan_ver: 'new', is_pro: true, prep: false },
     'u-nomajor': { id: 'u-nomajor', major: null, is_pro: true, prep: false },
+    'u-reg': { id: 'u-reg', major: 'MEEN', plan_ver: 'new', is_pro: true, prep: false },
   },
-  completed: { 'u-jr': upTo(62), 'u-prep': upTo(12), 'u-nomajor': upTo(62) },
+  completed: { 'u-jr': upTo(62), 'u-prep': upTo(12), 'u-nomajor': upTo(62),
+    /* التسجيل المبكر (إيميل ٣٠ نوفمبر ٢٠٢٦): خلّص السنة الأولى والترم الأول من الثانية (53) ومسجّل الثاني منها (17) */
+    'u-reg': ['F1', 'F2', 'S1'].flatMap(id => (plan.sems.find(x => x.id === id) || { courses: [] }).courses)
+      .map(c => ({ course_code: c.c, grade: 'B' })) },
+  schedule: { 'u-reg': ((plan.sems.find(x => x.id === 'S2') || { courses: [] }).courses)
+    .map((c, i) => ({ user_id: 'u-reg', slot: 1, term: '202710', crn: String(20100 + i), course_code: c.c })) },
 };
 
 let NOW = '2026-11-19T09:00:00Z', ACTIVE = '202710', NEXT_REG = '202720', FINALS = false;
@@ -84,6 +90,7 @@ const ctxObj = {
     const id = m ? decodeURIComponent(m[1]) : null;
     if (table === 'profiles') return Promise.resolve(DB.profiles[id] ? [DB.profiles[id]] : []);
     if (table === 'completed_courses') return Promise.resolve(DB.completed[id] || []);
+    if (table === 'user_schedule') return Promise.resolve(DB.schedule[id] || []);
     return Promise.resolve([]);
   },
 };
@@ -100,51 +107,72 @@ const run = async (name, args, who) => aiRunTool(name, args || {}, who === 'gues
 (async () => {
   ok(PLANS_DATA.doneCredits((await aiStudentCtx('u-jr')).plan) >= 60, 'طالب الاختبار جونيور (60 ساعة فأكثر من خطته)');
 
-  /* ═══ ١) اليوم ١٩ نوفمبر ٢٠٢٦: «متى يبدأ التسجيل؟» = تسجيل الربيع ═══ */
+  /* ═══ ١) اليوم ١٩ نوفمبر ٢٠٢٦: «متى يبدأ التسجيل؟» = تسجيل الربيع ═══
+     **توقّعات تغيّرت عمداً** (كانت: فترة التسجيل 10–14 يناير وحدها، و«أيام المستويات ما نزلت»): الجامعة أعلنت التسجيل
+     المبكر للربيع 6–10 ديسمبر بأيام المستويات (إيميل القبول والتسجيل، ٣٠ نوفمبر ٢٠٢٦ — test-early-reg). القاعدة نفسها:
+     ترم التسجيل الجاي من التقويم، وأيام المستويات لو هي لنفس الترم وحده */
   let r = await run('registration_calendar');
   ok(r && r.term === '202720' && r.termName === 'ربيع 2026/2027',
      '**التسجيل لترم التسجيل الجاي (الربيع) لا الخريف اللي خلص** — ' + String(JSON.stringify(r)).slice(0, 160));
   const reg = (r && r.registration) || {};
-  ok(reg.start === '2027-01-10' && reg.end === '2027-01-14' && reg.when === 'upcoming' && reg.daysLeft === 52,
-     '**فترة تسجيل الربيع من التقويم الموحّد: 10–14 يناير، جاية، باقي عليها 52 يوم** — ' + JSON.stringify(reg));
+  ok(reg.start === '2026-12-06' && reg.end === '2026-12-10' && reg.when === 'upcoming' && reg.daysLeft === 17,
+     '**أقرب تسجيل للربيع: المبكر 6–10 ديسمبر، جاي، باقي عليه 17 يوم** — ' + JSON.stringify(reg));
+  ok(arr(r && r.registrations).length === 2 && r.registrations[1].start === '2027-01-10' && r.registrations[1].end === '2027-01-14',
+     'ومعه فترة التسجيل 10–14 يناير — ' + String(JSON.stringify(r && r.registrations)).slice(0, 160));
   eq(r && r.classesStart, '2027-01-17', 'وبداية الدراسة');
   const ad = arr(r && r.addDrop).map(e => e.start + '…' + (e.end || ''));
   ok(ad.includes('2027-01-17…2027-01-21') && ad.some(x => x.startsWith('2027-01-28')),
      'والحذف والإضافة وآخر يوم حذف بلا رسوم — ' + ad.join(' · '));
-  ok(r && r.levels === null && /ما نزل/.test(r.levelsNote || ''),
-     '**أيام المستويات للربيع ما نزلت: levels فاضية بصدق — لا أيام الخريف ولا يوم مخترع** — ' + JSON.stringify(r && r.levels));
-  ok(r && r.lastOrder && /الخريف|الأول/.test(r.lastOrder.termAr || '') && arr(r.lastOrder.order).length === 5 &&
-     !/2026-08/.test(JSON.stringify(r.lastOrder)),
-     'وترتيب المستويات من آخر إعلان بترمه وبلا تواريخه — ' + String(JSON.stringify(r && r.lastOrder)).slice(0, 120));
-  ok(r && r.you && r.you.level === 'Junior' && r.you.credits >= 60 && r.you.credits < 90 && !r.you.day,
-     '**مستواه من ساعاته في «خطتي»، وبلا يوم ما نعرفه** — ' + JSON.stringify(r && r.you));
+  ok(arr(r && r.levels).map(l => l.key + ':' + l.date).join(' ') ===
+       'eve:2026-12-06 fr:2026-12-07 so:2026-12-08 jr:2026-12-09 sr:2026-12-10' && !(r && r.lastOrder),
+     '**أيام مستويات الربيع من الإعلان — لأنها لنفس الترم** — ' + String(JSON.stringify(r && r.levels)).slice(0, 160));
+  ok(r && r.you && r.you.level === 'Junior' && r.you.credits >= 60 && r.you.credits < 90 && r.you.day === '2026-12-09',
+     '**مستواه من ساعاته في «خطتي» ويومه: جونيور ⇒ 9 ديسمبر** — ' + JSON.stringify(r && r.you));
+  ok(r && /ALT PIN/.test(arr(r.notes).join(' ')) && /بانر/.test(arr(r.notes).join(' ')),
+     '**وملاحظات الإعلان معه** (بانر وحده · ALT PIN …) — النموذج ينقلها لا يخترعها');
   ok(!/2026-08/.test(JSON.stringify(r)), '**ولا تاريخ من تسجيل الخريف في الجواب**');
+
+  /* المسجّلة هالترم تنحسب مكتسبة (الإعلان): 53 مكتسبة + 17 مسجّلة = 70 ⇒ جونيور 9 ديسمبر — كان سوفومور 8 ديسمبر */
+  r = await run('registration_calendar', {}, 'u-reg');
+  ok(r && r.you && r.you.credits === 70 && r.you.earned === 53 && r.you.registeredNow === 17 &&
+     r.you.level === 'Junior' && r.you.day === '2026-12-09' && /المسجّلة/.test(r.you.source || ''),
+     '**53 مكتسبة + 17 مسجّلة هالترم = جونيور ⇒ 9 ديسمبر** (كان سوفومور 8 ديسمبر) — ' + JSON.stringify(r && r.you));
+  /* التحضيري: مو في جدول المستويات هالمرة — جدوله في بانر 14 يناير، لا يوم المسائي */
+  r = await run('registration_calendar', {}, 'u-prep');
+  ok(r && r.you && !r.you.day && r.you.prep && r.you.prep.date === '2027-01-14' && /بانر/.test(r.you.prep.ar || ''),
+     '**التحضيري: بلا يوم مستوى، وجدوله ينزل في بانر 14 يناير** (كان يوم المسائي) — ' + JSON.stringify(r && r.you));
 
   /* بلا تخصص · خطة فاضية · زائر: الفترة نفسها وبلا «مستواك» */
   for (const who of ['u-nomajor', 'u-empty', 'guest']) {
     const x = await run('registration_calendar', {}, who);
-    ok(x && x.registration && x.registration.start === '2027-01-10' && !x.you,
+    ok(x && x.registration && x.registration.start === '2026-12-06' && !x.you,
        `${who}: الفترة نفسها وبلا مستوى (ما نعرف ساعاته) — ${JSON.stringify(x && x.you)}`);
   }
 
-  /* ترم بعينه: الصيفي فيه موعدان */
+  /* ترم بعينه: الصيفي فيه موعدان — وأيام الربيع ما تنقال عنه */
   r = await run('registration_calendar', { term: '202730' });
   ok(r && r.registration && r.registration.start === '2027-04-11' && arr(r.registrations).length === 2 &&
      r.registrations[1].start === '2027-06-15',
      '**الصيفي: التسجيل المبكر في أبريل والتأكيد في يونيو** — ' + String(JSON.stringify(r && r.registrations)).slice(0, 160));
+  ok(r && r.levels === null && /ما نزل/.test(r.levelsNote || '') && r.lastOrder && /الثاني/.test(r.lastOrder.termAr || '') &&
+     arr(r.lastOrder.order).length === 5 && !/2026-12/.test(JSON.stringify(r.lastOrder)),
+     '**الصيفي: أيام المستويات ما نزلت — levels فاضية، وترتيب آخر إعلان بلا تواريخه** — ' + String(JSON.stringify(r && r.lastOrder)).slice(0, 120));
+  ok(!/2026-12-0[6-9]|2026-12-10/.test(JSON.stringify(r && r.you || {})), 'ولا يوم من أيام الربيع في «مستواك»');
   ok(!!(await run('registration_calendar', { term: 'abc' })).error, 'ترم بشكل غلط: «ما أعرف»');
   ok(!!(await run('registration_calendar', { term: '209910' })).error, 'ترم ما عندنا تقويمه: «ما أعرف» لا اختراع');
 
-  /* ═══ ٢) يوم ٢٠ أغسطس ٢٠٢٦ (قبل تسجيل الخريف): أيام المستويات معروفة ويومه منها ═══ */
+  /* ═══ ٢) يوم ٢٠ أغسطس ٢٠٢٦ (قبل تسجيل الخريف): REG_CAL للربيع ⇒ أيامه ما تنقال عن الخريف ═══
+     **توقّع تغيّر عمداً** (كان: أيام الخريف من REG_CAL ويوم الجونيور 25 أغسطس): REG_CAL يحمل ترماً واحداً — صار
+     للربيع بالإعلان. نفس قاعدة «لنفس الترم وحده» مفحوصة فوق بالربيع، وهنا وجهها الثاني */
   NOW = '2026-08-20T09:00:00Z'; NEXT_REG = '202710';
   r = await run('registration_calendar');
-  ok(r && r.term === '202710' && Array.isArray(r.levels) && r.levels.length === 5 &&
-     arr(r.levels).some(l => l.key === 'sr' && l.date === '2026-08-24'),
-     '**تسجيل الخريف: أيام المستويات من REG_CAL — لأنها لنفس الترم** — ' + String(JSON.stringify(r && r.levels)).slice(0, 120));
+  ok(r && r.term === '202710' && r.levels === null && !/2026-12/.test(JSON.stringify(r)),
+     '**تسجيل الخريف: أيام الربيع ما تنقال عنه** — ' + String(JSON.stringify(r && r.levels)).slice(0, 120));
   ok(r && r.registration && r.registration.when === 'upcoming' && r.registration.daysLeft === 3, 'والفترة جاية بعد 3 أيام');
-  eq(r && r.you && r.you.day, '2026-08-25', '**ويومه: جونيور ⇒ 25 أغسطس**');
-  r = await run('registration_calendar', {}, 'u-prep');
-  eq(r && r.you && r.you.day, '2026-08-23', 'والتحضيري يومه يوم المسائي والدراسات العليا والتحضيري');
+  /* تسجيل لنفس ترم الدراسة: المسجّلة ما تنضاف (يسجّلها الحين) */
+  r = await run('registration_calendar', {}, 'u-reg');
+  ok(r && r.you && r.you.credits === 53 && !r.you.registeredNow && r.you.level === 'Sophomore',
+     'تسجيل لنفس ترم الدراسة: ساعاته المكتسبة وحدها (53) — ' + JSON.stringify(r && r.you));
   NOW = '2026-08-25T09:00:00Z';
   r = await run('registration_calendar');
   ok(r && r.registration && r.registration.when === 'now' && r.registration.daysToEnd === 2,
@@ -160,7 +188,8 @@ const run = async (name, args, who) => aiRunTool(name, args || {}, who === 'gues
   const nx = (r && r.next) || {};
   ok(nx.off && nx.off.start === '2026-11-22' && nx.off.daysLeft === 3, '**أقرب إجازة: منتصف الترم بعد 3 أيام** — ' + JSON.stringify(nx.off));
   ok(nx.exam && nx.exam.start === '2026-12-20' && nx.exam.daysLeft === 31, 'وأقرب نهائيات: 20 ديسمبر');
-  ok(nx.reg && nx.reg.start === '2027-01-10' && nx.reg.termName === 'ربيع 2026/2027', '**وأقرب تسجيل: الربيع 10 يناير**');
+  /* **توقّع تغيّر عمداً** (كان 10 يناير): التسجيل المبكر للربيع 6 ديسمبر — إيميل ٣٠ نوفمبر ٢٠٢٦ */
+  ok(nx.reg && nx.reg.start === '2026-12-06' && nx.reg.termName === 'ربيع 2026/2027', '**وأقرب تسجيل: المبكر للربيع 6 ديسمبر**');
   /* أقساط الرسوم — طلب الطلاب عبر محمد (٢٥ نوفمبر ٢٠٢٦): «متى آخر يوم للسداد؟» من نفس التقويم، بالغرامة وبلا مبلغ */
   ok(nx.pay && nx.pay.start === '2026-12-01' && nx.pay.end === '2026-12-10' && nx.pay.daysLeft === 12 &&
      /القسط الثالث/.test(nx.pay.ar || '') && /750/.test(nx.pay.ar || ''),
