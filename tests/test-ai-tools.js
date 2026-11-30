@@ -1089,8 +1089,12 @@ function fakeModel(ctx) {
     /* **قاعدة تغيّرت عمداً — لقاها محمد (١٩ نوفمبر ٢٠٢٦):** كانت الأداة ترجّع REG_CAL كما هو (`rows`: أيام
        مستويات الخريف) لأي سؤال، فـ«متى يبدأ التسجيل؟» في نوفمبر طلع «ما عندي تواريخ الربيع». صارت المواعيد من
        ACAD_CAL لترم التسجيل الجاي، وأيام المستويات (`levels`) لو هي لنفس الترم وحده (test-ai-dates). هنا ترم
-       التسجيل الجاي الخريف (NEXT_REG) — فنفس الفحص: مستويات بتاريخ واسم */
+       التسجيل الجاي الخريف (NEXT_REG) — فنفس الفحص: مستويات بتاريخ واسم.
+       **وترم التسجيل الجاي هنا ترم REG_CAL نفسه** (كان الخريف ثابتاً): REG_CAL صار للتسجيل المبكر للربيع (إيميل
+       ٣٠ نوفمبر ٢٠٢٦ — test-early-reg)، والفحص نفسه: مستويات بتاريخ واسم لترمها */
+    const prevNR = NEXT_REG; NEXT_REG = PLANS_DATA.REG_CAL.term;
     const r = await call('registration_calendar', '{}');
+    NEXT_REG = prevNR;
     ok(Array.isArray(r.levels) && r.levels.length > 0, 'تقويم التسجيل يرجع مستويات');
     ok(Array.isArray(r.levels) && r.levels.every(x => x.date && x.ar), 'لكل مستوى تاريخ واسم');
   }

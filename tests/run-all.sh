@@ -105,6 +105,7 @@ run test-prep-sync      "$F"
 run test-prep-entry     "$F"
 run test-phase-out      "$F"
 run test-meen-offer     "$F"
+run test-early-reg      "$S" "$F"
 run test-ai-page        "$F"
 
 echo
