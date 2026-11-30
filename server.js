@@ -692,8 +692,8 @@ const payDeclined = id => { const v = PAY_DECLINE.get(Number(id));
   return v && Date.now() - v.at < PAY_DECLINE_MS ? v.why : null };
 
 /* ترم الشراء — **الاشتراك لتسجيل قدّامك** (قرار محمد):
-   · داخل نافذة: ترمها. وفي **آخر lateDays منها** للترم الجاي — التسجيل
-     خلص تقريباً، فباقي الحالي هدية.
+   · داخل نافذة: ترمها. وفي **آخر lateDays من آخر نافذة لترمها** للترم الجاي — التسجيل
+     خلص تقريباً، فباقي الحالي هدية (التسجيل المبكر وراه نافذة ثانية لنفس الترم).
    · **خارج النوافذ** (التسجيل انقفل، أو ما بدأ): للترم الجاي — ترم النافذة
      الجاية من التقويم، وإلا الترم بعد ترم الدراسة. كان ترم الدراسة، فمن
      يشتري بعد ما ينقفل التسجيل يدفع لترم ما بقى فيه شي يراقبه. وباقي
@@ -706,7 +706,10 @@ function payTermNow() {
   if (w) {
     term = w.term || activeTerm();
     if (PRICING.lateDays > 0) {
-      const left = Math.round((Date.parse(w.to + 'T00:00:00Z') -
+      /* «آخر النافذة» = آخر نافذة لترمها: التسجيل المبكر (ديسمبر للربيع · أبريل للصيفي) وراه نافذة ثانية لنفس
+         الترم، فآخر أيامه مو «التسجيل خلص» — كان الشراء فيها بيبيع الترم اللي بعده (test-early-reg) */
+      const end = w.term ? windowList().filter(x => x.term === w.term).reduce((m, x) => (x.to > m ? x.to : m), w.to) : w.to;
+      const left = Math.round((Date.parse(end + 'T00:00:00Z') -
                                Date.parse(riyadhDate() + 'T00:00:00Z')) / 864e5);
       if (left < PRICING.lateDays) { term = nextTerm(term); note = 'شراء آخر النافذة — للترم الجاي' }
     }
@@ -2360,7 +2363,10 @@ const NOTIF_KIND_AR = { quiz: '📝 كويز', hw: '📄 واجب', project: '�
    أقساط الرسوم (pay) من إيميل الجامعة «2026/2027 Tuition Payment Schedule» (البكالوريوس) — طلب الطلاب عبر محمد
    (٢٥ نوفمبر ٢٠٢٦): مدة السداد وغرامة التأخير وحدهما، **بلا المبلغ**: يختلف بالجنسية والتخصص (والثالث «الباقي
    عليك»)، والموقع ما يعرف جنسية الطالب — رقم غلط أسوأ من بلا رقم. موعد حرج مثل warn: «مواعيد تهمك» · المساعد ·
-   تنبيه تيليغرام العام بموافقة محمد (acadDue) قبل آخر يوم بيومين. جدول الربيع ينضاف لما تنشره الجامعة. */
+   تنبيه تيليغرام العام بموافقة محمد (acadDue) قبل آخر يوم بيومين. جدول الربيع ينضاف لما تنشره الجامعة.
+   التسجيل المبكر للربيع (reg 6–10 ديسمبر) من إيميل القبول والتسجيل «Online Early Registration for Spring Semester
+   2026/2027» (٣٠ نوفمبر ٢٠٢٦، صوّره محمد): أونلاين من بانر وحده، وأيام المستويات في REG_CAL (shared/plans.js)، ونافذته
+   في MONITOR_WINDOWS. الإيميل يقول متى يبدأ لكل مستوى وما يقول متى يقفل — test-early-reg. */
 const ACAD_CAL = [
   /* ── الترم الأول ── */
   { term: '202710', s: '2026-08-23', e: '2026-08-27', t: 'reg',   ar: 'فترة التسجيل', en: 'Registration period' },
@@ -2378,6 +2384,7 @@ const ACAD_CAL = [
   { term: '202710', s: '2027-01-03', e: '2027-01-16', t: 'off',  ar: 'إجازة منتصف السنة', en: 'Mid-year break' },
   { term: '202710', s: '2027-01-15', t: 'note', ar: 'آخر يوم للتظلم على الدرجات', en: 'Last day for grade appeal' },
   /* ── الترم الثاني ── */
+  { term: '202720', s: '2026-12-06', e: '2026-12-10', t: 'reg',   ar: 'التسجيل المبكر أونلاين — الترم الثاني', en: 'Online early registration — Spring' },
   { term: '202720', s: '2027-01-10', e: '2027-01-14', t: 'reg',   ar: 'فترة التسجيل', en: 'Registration period' },
   { term: '202720', s: '2027-01-17', t: 'start', ar: 'بداية الدراسة — الترم الثاني', en: 'Classes begin — Spring' },
   { term: '202720', s: '2027-01-17', e: '2027-01-21', t: 'add', ar: 'التسجيل المتأخر والحذف والإضافة', en: 'Late registration & Add/Drop' },
@@ -8749,6 +8756,7 @@ async function getCourses(term, college, gender, force, opts) {
    عن ترم الدراسة: الطلاب يدرسون الثاني ويسجّلون الصيفي. */
 const MONITOR_WINDOWS = [
   { from: '2026-08-23', to: '2026-09-03', term: '202710', ar: 'تسجيل الترم الأول' },
+  { from: '2026-12-06', to: '2026-12-10', term: '202720', ar: 'التسجيل المبكر للترم الثاني' },
   { from: '2027-01-10', to: '2027-01-21', term: '202720', ar: 'تسجيل الترم الثاني' },
   { from: '2027-04-11', to: '2027-04-15', term: '202730', ar: 'التسجيل المبكر للصيفي' },
   { from: '2027-06-15', to: '2027-06-22', term: '202730', ar: 'تأكيد الصيفي والإضافة' }
@@ -9659,8 +9667,9 @@ const AI_ROOMS_NO_BLD = 'ما عندنا مبنى بهالاسم في قاعات
 const aiCodeNorm = c => String(c || '').trim().toUpperCase().replace(/\s+/g, ' ');
 /* رقم صحيح من وسيط النموذج — نص «15» أو 15، وغيره undefined (الافتراضي) */
 const aiInt = v => (Number.isFinite(Number(v)) && String(v).trim() !== '') ? Math.round(Number(v)) : undefined;
-async function aiPlanNow(ctx) {
-  const rows = await aiSchedule(ctx);
+/* term اختياري: صفوف ترمه وحدها (مستوى التسجيل — مواد ترم الدراسة) — بلاه كما كان */
+async function aiPlanNow(ctx, term) {
+  const rows = await aiSchedule(ctx, undefined, term);
   const codes = [...new Set(rows.map(r => aiCodeNorm(r.course_code)).filter(Boolean))];
   const inPlan = c => !!PLANS_DATA.findPlanCourse(ctx.plan, c);
   const tech = c => !!(ctx.plan.tech && ctx.plan.tech[c]);
@@ -10077,7 +10086,7 @@ const AI_TOOLS = {
     input_schema: { type: 'object', properties: {
       term: { type: 'string', description: 'كود الترم — اتركه لترم التسجيل الجاي' } },
       required: [] },
-    run: (ctx, a) => {
+    run: async (ctx, a) => {
       const today = aiToday();
       const want = String((a && a.term) || '').trim();
       if (want && !/^\d{4}(10|20|30)$/.test(want)) return { error: AI_UNKNOWN, term: want };
@@ -10095,8 +10104,11 @@ const AI_TOOLS = {
       /* أيام المستويات من REG_CAL **لو هي لنفس الترم** — كانت ترجع جدول ترم خلص كأنه الجاي */
       const R = PLANS_DATA.REG_CAL;
       const lv = R && R.term === term && Array.isArray(R.rows) ? R.rows : null;
-      if (lv) out.levels = lv.map(r => ({ key: r.k, date: r.d, minCredits: r.min, ar: r.ar, hintAr: r.hAr }));
-      else {
+      if (lv) {
+        out.levels = lv.map(r => ({ key: r.k, date: r.d, minCredits: r.min, ar: r.ar, hintAr: r.hAr }));
+        /* ملاحظات إعلان التسجيل (بانر وحده · override · ALT PIN …) — من البيانات لا من النموذج */
+        if (Array.isArray(R.notes)) out.notes = R.notes.map(n => n.ar);
+      } else {
         out.levels = null;
         out.levelsNote = 'توزيع أيام التسجيل على المستويات لهذا الترم ما نزل عندنا للحين — التسجيل كله داخل '
           + 'فترة التسجيل فوق، والأيام حسب المستوى تنعلن قبلها.';
@@ -10104,14 +10116,24 @@ const AI_TOOLS = {
         if (R && Array.isArray(R.rows))
           out.lastOrder = { termAr: R.termAr, order: R.rows.map(r => r.ar + ' (' + r.hAr + ')') };
       }
-      /* مستواه من ساعاته في «خطتي» (اللي علّمها هو) — ويومه لو أيام المستويات معروفة */
+      /* مستواه من ساعاته في «خطتي» (اللي علّمها هو) — ويومه لو أيام المستويات معروفة.
+         **والمسجّلة هالترم تنحسب مكتسبة** لتسجيل ترم بعد ترم الدراسة — إعلان التسجيل المبكر للربيع (٣٠ نوفمبر
+         ٢٠٢٦): «your current registered hours will be considered as earned hours». بلاها طالب 53 + 17 مسجّلة يطلع
+         سوفومور ويومه 8 ديسمبر وهو جونيور (9). المسجّلة = مواد جدوله لترم الدراسة (aiPlanNow — نفس المقترح) */
       if (ctx && ctx.plan && ctx.majorSet !== false && !aiPlanEmpty(ctx)) {
-        const cr = PLANS_DATA.doneCredits(ctx.plan);
-        out.you = { credits: cr, level: PLANS_DATA.level(cr), source: 'من المواد اللي علّمها في «خطتي»' };
+        const earned = PLANS_DATA.doneCredits(ctx.plan);
+        const now = Number(term) > Number(activeTerm()) ? (await aiPlanNow(ctx, activeTerm())).countingNow : [];
+        const cr = now.length ? PLANS_DATA.doneCredits(PLANS_DATA.withTaking(ctx.plan, now)) : earned;
+        out.you = { credits: cr, level: PLANS_DATA.level(cr), source: cr > earned
+          ? 'من المواد اللي علّمها في «خطتي» + مواد جدوله هالترم (الجامعة تحسب المسجّلة مكتسبة في المستوى)'
+          : 'من المواد اللي علّمها في «خطتي»' };
+        if (cr > earned) { out.you.earned = earned; out.you.registeredNow = cr - earned }
         if (lv) {
-          const day = ctx.prep ? lv.find(r => r.k === 'eve')
+          /* التحضيري: صفّه لو الإعلان حطّه مع مستوى (r.prep)، وإلا ملاحظته (جدولهم ينزل في بانر) — لا يوم مخترع */
+          const day = ctx.prep ? lv.find(r => r.prep)
             : lv.filter(r => typeof r.min === 'number').sort((x, y) => y.min - x.min).find(r => cr >= r.min);
           if (day) out.you.day = day.d;
+          else if (ctx.prep && R.prep) out.you.prep = { date: R.prep.d, ar: R.prep.ar };
         }
       }
       return out;

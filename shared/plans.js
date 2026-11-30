@@ -1572,30 +1572,49 @@ const PLAN_ALT={MEEN:'MEEN_OLD',CHEN:'CHEN_OLD'};              /* تخصص → �
 const PLAN_OLD_DEFAULT=['CHEN'];
 
 /* ═══════════ تواريخ التسجيل حسب المستوى ═══════════
-   من تقويم التسجيل المعتمد للترم الأول ٢٠٢٦–٢٠٢٧.
-   يختفي الكرت كامل بعد نهاية فترة الحذف. */
+   التسجيل المبكر للترم الثاني ٢٠٢٦–٢٠٢٧ — إيميل القبول والتسجيل «Online Early Registration for Spring Semester
+   2026/2027» (٣٠ نوفمبر ٢٠٢٦، صوّره محمد): أونلاين من بانر وحده. كان هنا جدول الخريف (أغسطس).
+   **ترم جديد = بياناته هنا كاملة** (term · الصفوف · الحذف والإضافة · التحضيري · الملاحظات): الصفحة والمساعد ما
+   يكتبون شي عن ترم بعينه — كانت الصفحة تقول «ما فيه تسجيل مبكر هذا الترم» و«التحضيري 23–27 أغسطس» من عندها.
+   الصفوف بترتيب أيامها (الفريشمان أول في الربيع، والسينيور أول في الخريف) — والمستوى من min لا من الترتيب.
+   prep: التحضيري مو في جدول المستويات هالمرة — جدولهم في بانر. (إعلان يحطّهم مع صف: prep:1 على الصف.)
+   والإيميل يقول متى يبدأ كل مستوى وما يقول متى يقفل التسجيل المبكر. test-early-reg. */
 const REG_CAL={
-  /* جدول المستويات ينتهي بانتهاء آخر يوم فيه (فريشمان 27 أغسطس).
-     بعدها التسجيل مفتوح للجميع، فالجدول يصير معلومة ميتة تشغل
-     أهم مساحة في الصفحة. أما بقية المواعيد فتبقى في «مواعيد تهمك». */
-  hideAfter:'2026-08-27',
-  /* لأي ترم هالأيام — المساعد ما يقولها عن ترم ثاني (تسجيل الربيع كان يطلع بأيام الخريف) */
-  term:'202710',
-  termAr:'الترم الأول 2026–2027', termEn:'Fall 2026–2027',
+  /* الجدول ينتهي بآخر يوم فيه (سينيور 10 ديسمبر) — بعدها التسجيل مفتوح للكل، والمواعيد في «مواعيد تهمك» */
+  hideAfter:'2026-12-10',
+  /* لأي ترم هالأيام — المساعد ما يقولها عن ترم ثاني */
+  term:'202720',
+  termAr:'التسجيل المبكر — الترم الثاني 2026–2027', termEn:'Early registration — Spring 2026–2027',
   rows:[
-    {k:'eve', d:'2026-08-23', ar:'مسائي · دراسات عليا · تحضيري',
-     en:'Evening · Graduate · Prep', hAr:'كل المستويات', hEn:'All levels'},
-    {k:'sr',  d:'2026-08-24', min:90, ar:'سينيور', en:'Senior',
-     hAr:'90 ساعة فأكثر', hEn:'90 credits and above'},
-    {k:'jr',  d:'2026-08-25', min:60, ar:'جونيور', en:'Junior',
-     hAr:'60 – 89 ساعة', hEn:'60 – 89 credits'},
-    {k:'so',  d:'2026-08-26', min:30, ar:'سوفومور', en:'Sophomore',
+    {k:'eve', d:'2026-12-06', ar:'مسائي (دوام جزئي) · دراسات عليا',
+     en:'Evening (part-time) · Graduate', hAr:'كل المستويات', hEn:'All levels'},
+    {k:'fr',  d:'2026-12-07', min:0,  ar:'فريشمان', en:'Freshman',
+     hAr:'0 – 29 ساعة', hEn:'0 – 29 credits'},
+    {k:'so',  d:'2026-12-08', min:30, ar:'سوفومور', en:'Sophomore',
      hAr:'30 – 59 ساعة', hEn:'30 – 59 credits'},
-    {k:'fr',  d:'2026-08-27', min:0,  ar:'فريشمان', en:'Freshman',
-     hAr:'0 – 29 ساعة', hEn:'0 – 29 credits'}
+    {k:'jr',  d:'2026-12-09', min:60, ar:'جونيور', en:'Junior',
+     hAr:'60 – 89 ساعة', hEn:'60 – 89 credits'},
+    {k:'sr',  d:'2026-12-10', min:90, ar:'سينيور', en:'Senior',
+     hAr:'90 ساعة فأكثر', hEn:'90 credits and above'}
   ],
-  addDrop:{s:'2026-08-28',e:'2026-09-03'},
-  drop:{s:'2026-09-06',e:'2026-09-10'}
+  /* من التقويم (ACAD_CAL): التسجيل المتأخر والحذف والإضافة */
+  addDrop:{s:'2027-01-17',e:'2027-01-21'},
+  prep:{d:'2027-01-14', ar:'التحضيري: جدولك يطلع في بانر من 14 يناير 2027.',
+        en:'Prep students: your class schedule shows in Banner from 14 Jan 2027.'},
+  notes:[
+    {ar:'التسجيل المبكر أونلاين من بانر بس — ما فيه تسجيل من الكاونتر.',
+     en:'Early registration is online through Banner only — no front-desk registration.'},
+    {ar:'ساعاتك المسجّلة هالترم تنحسب مكتسبة في تحديد مستواك.',
+     en:'Your current registered hours count as earned when setting your level.'},
+    {ar:'طلبات override وoverload ما تنفع في التسجيل المبكر — تكون في فترة تأكيد التسجيل.',
+     en:'Override and overload requests are not available in early registration — they go in the registration confirmation period.'},
+    {ar:'إعادة مادة: من e-forms في بانر وقت التسجيل المبكر.',
+     en:'Course repeat: through Banner e-forms during early registration.'},
+    {ar:'معدلك التراكمي تحت 2.0؟ تحتاج ALT PIN من مرشدك.',
+     en:'CGPA below 2.0? You need an ALT PIN from your advisor.'},
+    {ar:'اللي ما يسجّل مبكر ممكن ما يلقى المواد المطلوبة في فترة تأكيد التسجيل.',
+     en:'If you do not register early, you may not get required courses in the confirmation period.'}
+  ]
 };
 
 /* ================= GUIDE ================= */

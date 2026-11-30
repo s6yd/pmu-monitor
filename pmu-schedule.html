@@ -2139,7 +2139,7 @@ display:flex;justify-content:space-between;font-size:6pt;color:#9aa3b0}
     <div class="fin-head">
       <div>
         <div class="fin-title" id="regTitle">📋 تواريخ التسجيل</div>
-        <div class="fin-sub" id="regSub">الترم الأول 2026–2027</div>
+        <div class="fin-sub" id="regSub">التسجيل المبكر — الترم الثاني 2026–2027</div>
       </div>
     </div>
     <div id="regBody"></div>
@@ -2612,12 +2612,13 @@ function planTermCode(){
 /* مواد جدوله يدرسها الحين: ترم التخطيط بعد ترم الدراسة ⇒ بيخلّصها قبله، فتنحسب
    منجزة (withTaking — نفس المساعد). الجدول عندنا جدول ترم الدراسة (inSchedule على
    نفس الافتراض). بلاها مقترح الربيع يرجّع مواد الخريف اللي يدرسها. */
-function planTaking(){
-  if(!(Number(planTermCode())>Number(monStateSafe().term||'202710')))return [];
+function takingFor(term){
+  if(!(Number(term)>Number(monStateSafe().term||'202710')))return [];
   const rows=Array.isArray(schedule)?schedule:[];
   return [...new Set(rows.map(s=>s&&s.courseCode).filter(Boolean))]
     .filter(c=>findPlanCourse(c)&&!isPassed(c));
 }
+function planTaking(){ return takingFor(planTermCode()) }
 /* سياق ترم التخطيط: مواد جدوله منجزة — للمقترح وسطور الطرح (المادة اللي يدرسها
    الحين ما يهم متى تُطرح، مثل المنتهية) */
 function planCtxNext(tk){ return PlanLogic.withTaking(planCtx(),tk===undefined?planTaking():tk) }
@@ -4499,7 +4500,20 @@ function isBeta(){
    ليبحث ويبني جدوله، وبعده يدخل ليشوف يومه. سطر يحلّ نفسه كل ترم. */
 function regOpenNow(){
   const d=ksaNow().date;
-  const w=(typeof REG_CAL!=='undefined')&&REG_CAL.addDrop;
+  /* أيام التسجيل من التقويم (ACAD_CAL): كل فترة تسجيل وأول حذف وإضافة لكل ترم — نفس hotDay في السيرفر. كانت من
+     أول يوم مستوى في REG_CAL لآخر إضافة متصلة، فمع التسجيل المبكر في ديسمبر صارت «البحث» وقت النهائيات كلها
+     (test-early-reg) — وتسجيل يناير ما كان يطلع أصلاً (REG_CAL كان للخريف) */
+  const cal=(typeof ACAD_CAL!=='undefined'&&Array.isArray(ACAD_CAL))?ACAD_CAL:[];
+  if(cal.length){
+    const seen=new Set();
+    return cal.some(e=>{
+      const inside=d>=e.s&&d<=(e.e||e.s);
+      if(e.t==='reg')return inside;
+      if(e.t==='add'&&!seen.has(e.term)){seen.add(e.term);return inside}
+      return false;
+    });
+  }
+  const w=(typeof REG_CAL!=='undefined')&&REG_CAL&&REG_CAL.addDrop;
   if(!w)return false;
   const first=(REG_CAL.rows&&REG_CAL.rows[0]&&REG_CAL.rows[0].d)||w.s;
   return d>=first&&d<=w.e;
@@ -6225,11 +6239,24 @@ function earnedCredits(){
   return t;
 }
 
+/* المسجّلة هالترم تنحسب مكتسبة في مستوى التسجيل — إعلان التسجيل المبكر للربيع (٣٠ نوفمبر ٢٠٢٦): «your current
+   registered hours will be considered as earned hours». لتسجيل ترم بعد ترم الدراسة وحده (يسجّل وهو يدرس): مواد
+   جدوله اللي في خطته وما نجح فيها (takingFor — نفس افتراض المقترح). بلاها طالب 53 + 17 مسجّلة طلع سوفومور
+   (8 ديسمبر) وهو جونيور (9) — test-early-reg */
+function regTakingCredits(){
+  if(!REG_CAL)return 0;
+  return takingFor(REG_CAL.term).reduce((t,c)=>t+creditsOf(c),0);
+}
 /* المستوى المستنتج — null لو الطالب ما عبّى خطته أصلاً */
-function autoRegLevel(){
+function autoRegLevel(cr){
   if(!completed.length)return null;
-  const cr=earnedCredits();
+  if(cr==null)cr=earnedCredits()+regTakingCredits();
   return cr>=90?'sr':cr>=60?'jr':cr>=30?'so':'fr';
+}
+/* المستوى المثبّت بيده لترمه ({k, term}): القديم (نص بلا ترم — من الخريف) ما ينطبق، مستواه تغيّر بعده */
+function regPinned(){
+  const v=load('pmu_reg_level',null);
+  return v&&typeof v==='object'&&REG_CAL&&v.term===REG_CAL.term&&typeof v.k==='string'?v.k:null;
 }
 
 function toggleRegMore(){
@@ -6244,9 +6271,8 @@ function toggleRegMore(){
 
 /* ضغطة على صف = تثبيت مستواك · ضغطة ثانية على نفس الصف = رجوع للاستنتاج */
 function pickRegLevel(k){
-  const cur=load('pmu_reg_level',null);
-  if(cur===k){ try{localStorage.removeItem('pmu_reg_level')}catch(e){} }
-  else save('pmu_reg_level',k);
+  if(regPinned()===k){ try{localStorage.removeItem('pmu_reg_level')}catch(e){} }
+  else save('pmu_reg_level',{k,term:REG_CAL&&REG_CAL.term});
   renderRegCal();
 }
 
@@ -6264,10 +6290,10 @@ function renderRegCal(){
   document.getElementById('regTitle').textContent=ar?'📋 تواريخ التسجيل':'📋 Registration dates';
   document.getElementById('regSub').textContent=ar?REG_CAL.termAr:REG_CAL.termEn;
 
-  const manual=load('pmu_reg_level',null);
-  const auto=autoRegLevel();
+  const manual=regPinned();
+  const earned=earnedCredits(), tkCr=regTakingCredits(), cr=earned+tkCr;
+  const auto=autoRegLevel(cr);
   const mine=manual||auto;
-  const cr=earnedCredits();
 
   const rows=REG_CAL.rows.map(r=>{
     const me=r.k===mine;
@@ -6290,6 +6316,9 @@ function renderRegCal(){
   if(manual)
     why=ar?'مستواك مثبّت يدوياً — اضغط عليه مرة ثانية للرجوع للحساب التلقائي.'
           :'Level set manually — tap it again to go back to automatic.';
+  else if(auto&&tkCr)
+    why=ar?`محسوب على ${nOf(cr,'hr')}: ${earned} مكتسبة في خطتك و${tkCr} مسجّلة في جدولك هالترم — الجامعة تحسب المسجّلة. مو صحيح؟ اضغط على مستواك.`
+          :`Based on ${cr} credits: ${earned} earned in your plan + ${tkCr} registered this term (the university counts them). Not right? Tap your level.`;
   else if(auto)
     why=ar?`محسوب على ${nOf(cr,'hr')} مكتسبة في خطتك. مو صحيح؟ اضغط على مستواك.`
           :`Based on ${cr} earned credits in your plan. Not right? Tap your level.`;
@@ -6297,22 +6326,19 @@ function renderRegCal(){
     why=ar?'اضغط على مستواك عشان يتميّز لك، أو عبّي خطتك ويطلع تلقائياً.'
           :'Tap your level to highlight it, or fill your plan to get it automatically.';
 
-  const fmtRange=x=>`${calFmt(x.s)} – ${calFmt(x.e)}`;
-  const more=`<div class="reg-more" id="regMore">
-    <div class="reg-note">🔁 ${ar?'الحذف والإضافة':'Add / Drop'}: <b>${fmtRange(REG_CAL.addDrop)}</b> — ${
-      ar?'لكل المستويات':'all levels'}</div>
-    <div class="reg-note">➖ ${ar?'الحذف':'Drop'}: <b>${fmtRange(REG_CAL.drop)}</b> — ${
-      ar?'لكل المستويات':'all levels'}</div>
-    <div class="reg-note">📌 ${ar
-      ?'ما فيه تسجيل مبكر هذا الترم لأي مستوى.'
-      :'There is no early registration this term for any level.'}</div>
-    <div class="reg-note">🎓 ${ar
-      ?'التحضيري: التسجيل ممتد من 23 إلى 27 أغسطس، وتعديل الجدول يكون عن طريق قسم التحضيري.'
-      :'Prep Program: registration runs 23–27 Aug, and schedule adjustment goes through the Prep Department.'}</div>
-    <div class="reg-note">🧮 ${ar
-      ?'الساعات المكتسبة تستثني D و F و WF و W و WP، وتشمل المواد المعادلة (TR).'
-      :'Earned credits exclude D, F, WF, W and WP, and include transferred (TR) courses.'}</div>
-  </div>`;
+  const fmtRange=x=>x.e&&x.e!==x.s?`${calFmt(x.s)} – ${calFmt(x.e)}`:calFmt(x.s||x.e);
+  const note=(ic,html)=>`<div class="reg-note">${ic} ${html}</div>`;
+  /* كل شي يخص ترماً بعينه من البيانات (REG_CAL — إعلان ترمه): كانت هنا «ما فيه تسجيل مبكر هذا الترم» و«التحضيري
+     23–27 أغسطس» مكتوبة للخريف، فتطلع مع أي ترم بعده (test-early-reg) */
+  const more=`<div class="reg-more" id="regMore">${
+    (Array.isArray(REG_CAL.notes)?REG_CAL.notes:[]).map(n=>note('📌',escapeHtml(ar?n.ar:n.en))).join('')}${
+    REG_CAL.prep?note('🎓',escapeHtml(ar?REG_CAL.prep.ar:REG_CAL.prep.en)):''}${
+    REG_CAL.addDrop?note('🔁',`${ar?'الحذف والإضافة':'Add / Drop'}: <b>${fmtRange(REG_CAL.addDrop)}</b> — ${
+      ar?'لكل المستويات':'all levels'}`):''}${
+    REG_CAL.drop?note('➖',`${ar?'الحذف':'Drop'}: <b>${fmtRange(REG_CAL.drop)}</b> — ${
+      ar?'لكل المستويات':'all levels'}`):''}${
+    note('🧮',ar?'الساعات المكتسبة تستثني D و F و WF و W و WP، وتشمل المواد المعادلة (TR).'
+      :'Earned credits exclude D, F, WF, W and WP, and include transferred (TR) courses.')}</div>`;
 
   box.innerHTML=rows
     +`<div class="reg-why">${why}</div>`
