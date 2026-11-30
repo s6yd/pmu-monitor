@@ -104,6 +104,7 @@ run test-utf8-chunks    "$S"
 run test-prep-sync      "$F"
 run test-prep-entry     "$F"
 run test-phase-out      "$F"
+run test-meen-offer     "$F"
 run test-ai-page        "$F"
 
 echo
