@@ -2267,6 +2267,12 @@ function calcProjected(ctx,whatIf){
    و«MEEN 2313 Solid Mechanics» بنفس الرقم — خطأ مطبعي واضح،
    والصحيح 2311 للمواد و2313 للصلبة. صُحّح هنا.
 
+   **تحديث القسم (إيميل كلية الهندسة، ٣٠ نوفمبر ٢٠٢٦ — رفعه محمد: «the table has been updated»):**
+   + Thermodynamics II (MEEN 3322) ما تُطرح ربيع 2026/2027 · + Principles of HVAC (MEEN 4311)
+   والاختياري التقني ٢ (ELEC 2 — «MEEN Elective 2») ما يُطرحان خريف 2028/2029. والإيميل ما يذكر
+   Thermo II في ربيع 2027/2028 (باقي مواد ترمها في الخطة فيه) — نقلناه كما هو وبلّغنا محمد، ما نضيفها
+   من عندنا. وكتب «MEEN 2313» للمادتين ثانية — التصحيح فوق باقٍ. test-meen-offer.
+
    الترميز: آخر رقمين من كود الترم — 10 خريف · 20 ربيع · 30 صيف. */
 /* تخصصات لها جدول طرح: الميكانيكال (الوثيقة تحت) والكيميكال (OFFER_ONLY) */
 const OFFER_MAJORS=['MEEN','MEEN_OLD','CHEN','CHEN_OLD'];
@@ -2275,11 +2281,12 @@ const OFFER_MAJORS=['MEEN','MEEN_OLD','CHEN','CHEN_OLD'];
 const NOT_OFFERED={
   '202620':['MEEN 2312'],
   '202710':['MEEN 2311','MEEN 2313'],
-  '202720':['MEEN 2312','MEEN 3394','MEEN 3311','MEEN 3391','MEEN 3101'],
+  '202720':['MEEN 2312','MEEN 3394','MEEN 3311','MEEN 3322','MEEN 3391','MEEN 3101'],
   '202810':['MEEN 2311','MEEN 2313','MEEN 3432','MEEN 3333','MEEN 3395','MEEN 3111'],
   '202820':['MEEN 2312','MEEN 3394','MEEN 3311','MEEN 3391','MEEN 3101',
             'MEEN 4393','MEEN 4392','MEEN 4322','ELEC 1'],
-  '202910':['MEEN 2311','MEEN 2313','MEEN 3432','MEEN 3333','MEEN 3395','MEEN 3111']
+  '202910':['MEEN 2311','MEEN 2313','MEEN 3432','MEEN 3333','MEEN 3395','MEEN 3111',
+            'ELEC 2','MEEN 4311']
 };
 
 /* ═══ جدول الطرح — الكيميكال: مادة CHEN تُطرح في ترمها من الخطة وحده ═══
