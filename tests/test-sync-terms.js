@@ -1,17 +1,17 @@
-/* «تحديث جداول الطلاب» يتابع ترم التسجيل الجاي كذلك — لقاها محمد (١ ديسمبر ٢٠٢٦، قبل التسجيل المبكر للربيع بخمسة أيام:
-   «الي يشيك التغير في جداول الطلاب للحين على الترم الحالي المفروض خلاص يصير على ترم التسجيل»). المزامنة كانت لترم الدراسة
-   وحده (حارس «ترم واحد فقط» — CRN يتكرر بين الترمات)، فتغيّر قاعة أو وقت أو دكتور في شعبة ربيع حطّها الطالب في جدوله ما
-   يوصله، وزر «شغّلها الآن» في اللوحة على 202710 مكتوب ثابت. ولما انغيّر ترم الدراسة للربيع بالغلط اشتغلت على الربيع:
-   صحّحت ٢٣ صفاً صدق، وعلّمت ٢٢ صفاً «مو موجودة في الجامعة» — وهي صفوف خريف انحفظت بوسم الربيع (الصفحة تكتب ترم الصف
-   من قائمة البحث وقت الحفظ)، والمساعد يقول عنها «اختفت من جدول الجامعة».
+/* «تحديث جداول الطلاب» ينتقل لترم التسجيل الجاي قرب تسجيله — لقاها محمد (١ ديسمبر ٢٠٢٦، قبل التسجيل المبكر للربيع بخمسة
+   أيام: «الي يشيك التغير في جداول الطلاب للحين على الترم الحالي المفروض خلاص يصير على ترم التسجيل»، ثم «احس خلاص الحين مو
+   مهم نتابع تغير الفصل الحالي ماله داعي مرح يتغير فيه شي المهم الحين الترم الجديد دامنا قريب فترة التسجيل»). المزامنة كانت
+   لترم الدراسة وحده دائماً، فتغيّر قاعة أو وقت أو دكتور في شعبة ربيع حطّها الطالب في جدوله ما يوصله، وزر «شغّلها الآن» في
+   اللوحة على 202710 مكتوب ثابت. ولما انغيّر ترم الدراسة للربيع بالغلط اشتغلت على الربيع: صحّحت ٢٣ صفاً صدق، وعلّمت ٢٢ صفاً
+   «مو موجودة في الجامعة» — وهي صفوف خريف انحفظت بوسم الربيع (الصفحة تكتب ترم الصف من قائمة البحث وقت الحفظ)، والمساعد
+   يقول عنها «اختفت من جدول الجامعة».
 
-   صار: ترمات المزامنة = ترم الدراسة + ترم التسجيل الجاي (schedSyncTerms)، كل ترم صفوفه (term=eq) مقابل قائمته، وفاصلها
-   وقفلها وآخر جولة لكل ترم · الصف ما يتصحّح إلا لو رمز مادته نفس رمز الشعبة في القائمة (CRN لمادة ثانية = مو له) · صف
-   انحفظ بترم غلط (رقمه ورمزه في قائمة الترم الثاني) يرجع لترمه بلا «مفقودة» · رسالة «تغيّر في جدولك» تسمّي الترم لو مو ترم
-   الدراسة · و«شغّلها الآن» للترمين.
+   صار: ترم واحد (schedSyncTerms) — ترم التسجيل الجاي من أسبوع قبل أول فترة تسجيل له، وغير كذا ترم الدراسة · الصف ما
+   يتصحّح إلا لو رمز مادته نفس رمز الشعبة في القائمة (CRN لمادة ثانية = مو له) · صف انحفظ بترم غلط (رقمه ورمزه في قائمة
+   الترم الثاني) يرجع لترمه بلا «مفقودة» · رسالة «تغيّر في جدولك» تسمّي الترم لو مو ترم الدراسة · «شغّلها الآن» لترم المزامنة.
 
-   اختبار سلوكي بنسخة سيرفر حقيقية (عملية مستقلة) و«خارج» (الجامعة · القاعدة · تيليغرام)، وساعة السيرفر على ١ ديسمبر:
-   الدراسة الخريف 202710 والتسجيل الجاي الربيع 202720 (التسجيل المبكر ٦ ديسمبر).
+   اختبار سلوكي بنسخة سيرفر حقيقية (عملية مستقلة) و«خارج» (الجامعة · القاعدة · تيليغرام)، وساعة السيرفر على أيام بعينها:
+   ١ ديسمبر (الدراسة الخريف 202710 والتسجيل المبكر للربيع 202720 بعد خمسة أيام) · ٢٠ نوفمبر · ١٥ ديسمبر · ٢٥ يناير · ٥ أبريل.
 
    node tests/test-sync-terms.js [server.js] [admin.html] */
 const path = require('path');
@@ -28,6 +28,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 if (process.argv.includes('--child')) {
   const [outPort, port] = process.argv.slice(-2).map(Number);
   const at = process.argv.find(a => a.startsWith('--at='));
+  const termArg = process.argv.find(a => a.startsWith('--term='));
   let shift = at ? Date.parse(at.slice(5)) - Date.now() : 0;
   const now = Date.now.bind(Date);
   Date.now = () => now() + shift;
@@ -39,7 +40,7 @@ if (process.argv.includes('--child')) {
     PORT: String(port), ADMIN_TOKEN: ADMIN, SITE_ENV: 'prod', ACTIVE_TERM: '202710',
     SUPABASE_URL: 'https://fake.supabase.co', SUPABASE_SERVICE_KEY: 'k',
     TELEGRAM_TOKEN: 'tg', ADMIN_CHAT_ID: '5555', FREE_BETA: 'false'
-  });
+  }, termArg ? { ACTIVE_TERM: termArg.slice(7) } : {});
   console.log = () => {};
   require(SRV);
   return;
@@ -160,7 +161,9 @@ function instance(st, extra) {
   c.search = term => call(`/api/courses?term=${term}&college=ALL&gender=ALL`, 'GET');
   c.warp = ms => { st.shift += ms; c.send({ warp: ms }) };
   c.stop = () => new Promise(r => { c.on('exit', r); c.kill('SIGKILL') });
-  st.shift = Date.parse(AT) - Date.now();
+  /* ساعة القاعدة المحاكاة = ساعة هالنسخة (--at حقها) */
+  const atArg = (extra || []).find(x => String(x).startsWith('--at='));
+  st.shift = Date.parse(atArg ? atArg.slice(5) : AT) - Date.now();
   return c;
 }
 const ready = async c => {
@@ -220,20 +223,20 @@ const rowOf = (st, id) => (st.DB.user_schedule || []).find(r => r.id === id) || 
 const pendOf = (st, term, crn) => (st.DB.pending_changes || []).filter(p => p.term === term && String(p.crn) === crn);
 
 (async () => {
+  /* ═══ ١) ١ ديسمبر: التسجيل المبكر للربيع بعد خمسة أيام — نتابع الربيع، والخريف لا (قرار محمد) ═══ */
   const st = await makeOutside({ DB: DB(), pmu: { '202710': FALL, '202720': SPRING } });
   const a = instance(st, ['--at=' + AT]);
   ok(await ready(a), 'السيرفر قلع');
 
   let h = await a.health();
-  const S0 = h.schedSync || {};
-  eq(S0.terms, ['202710', '202720'],
-    '**ترمات المزامنة: ترم الدراسة (الخريف) وترم التسجيل الجاي (الربيع)** — كانت ترم الدراسة وحده');
+  eq((h.schedSync || {}).terms, ['202720'],
+    '**ترم المزامنة الحين الربيع (ترم التسجيل الجاي — تسجيله بعد خمسة أيام)** — كان ترم الدراسة (الخريف) دائماً');
 
-  /* ── بحث «الكل» للخريف ثم للربيع: كل قائمة تحدّث جداول ترمها ── */
   let s = await a.search('202710');
   ok(s.status === 200, 'بحث الخريف يشتغل');
   await settle(st);
-  ok(pendOf(st, '202710', '10001').length === 1, 'الخريف كما كان: تغيّر الدكتور في الطابور (أول رصدة)');
+  eq(pendOf(st, '202710', '10001').length, 0,
+    '**الخريف ما نتابعه الحين** (قرار محمد: «مو مهم نتابع تغير الفصل الحالي») — كان تغيّر الدكتور يدخل الطابور');
   s = await a.search('202720');
   ok(s.status === 200, 'بحث الربيع يشتغل');
   await settle(st);
@@ -252,34 +255,66 @@ const pendOf = (st, term, crn) => (st.DB.pending_changes || []).filter(p => p.te
   ok(!!r5.missing_since, 'وهو «مفقودة» — مادته (CHEN 4411) مو في الربيع بهالرقم');
 
   h = await a.health();
-  const LB = (h.schedSync && h.schedSync.lastBy) || {};
-  ok(LB['202710'] && LB['202720'] && LB['202720'].rows === 4 && LB['202720'].retagged === 1,
-    'اللوحة: آخر جولة لكل ترم — والربيع فيه ٤ صفوف وصف رجع لترمه — ' + JSON.stringify(LB['202720'] || null));
+  const L = ((h.schedSync || {}).lastBy || {})['202720'];
+  ok(L && L.rows === 4 && L.retagged === 1,
+    'اللوحة: آخر جولة الربيع — ٤ صفوف وصف رجع لترمه — ' + JSON.stringify(L || null));
 
-  /* ── بعد ربع ساعة (التأكيد): «شغّلها الآن» من اللوحة للترمين ── */
+  /* ── بعد ربع ساعة (التأكيد): «شغّلها الآن» من اللوحة ── */
   a.warp(16 * 60 * 1000);
   await wait(150);
   const r = await a.syncNow();
   await settle(st);
-  ok(r.status === 200 && r.j && r.j.stats && r.j.stats['202710'] && r.j.stats['202720'],
-    '**«شغّلها الآن» تشغّل الترمين** (كانت 202710 مكتوب ثابت) — ' + JSON.stringify(r.j && Object.keys(r.j.stats || {})));
+  eq(r.status === 200 && r.j && Object.keys(r.j.stats || {}), ['202720'],
+    '**«شغّلها الآن» تشغّل ترم المزامنة (الربيع)** — كانت 202710 مكتوب ثابت');
   const r2 = rowOf(st, 2);
   ok(r2.room === 'M-CORE - G050' && !!r2.changed_at, '**قاعة شعبة الربيع انصحّحت في جدوله بعد التأكيد** — ' + r2.room);
   const tg2 = st.TG.filter(m => m.chat === '7002');
   ok(tg2.length === 1 && /تغيّر في جدولك/.test(tg2[0].text) && /ربيع 2026\/2027/.test(tg2[0].text) && /M-CORE - G050/.test(tg2[0].text),
     '**وصلته «تغيّر في جدولك — ربيع 2026/2027»** (الترم باسمه: مو جدول الخريف اللي يدرسه) — ' + JSON.stringify(tg2.map(m => m.text.slice(0, 60))));
-  const tg1 = st.TG.filter(m => m.chat === '7001');
-  ok(tg1.length === 1 && /تغيّر في جدولك/.test(tg1[0].text) && !/خريف|ربيع/.test(tg1[0].text.split('\n')[0]),
-    'والخريف (ترم الدراسة) رسالته كما كانت بلا اسم ترم — ' + JSON.stringify(tg1.map(m => m.text.slice(0, 60))));
+  ok(rowOf(st, 1).instructor === 'Old, Name' && !st.TG.some(m => m.chat === '7001'),
+    'والخريف ما انلمس ولا وصل صاحبه شي (ما نتابعه الحين)');
   eq(st.TG.filter(m => ['7003', '7004', '7005'].includes(m.chat)).length, 0, 'وما وصل غيرهم شي');
-  ok(rowOf(st, 1).instructor === 'Smith, John', 'وصف الخريف انصحّح كما كان');
   const r3b = rowOf(st, 3);
-  ok(r3b.term === '202710' && !r3b.changed_at && !r3b.missing_since, 'وصف الخريف اللي رجع لترمه ما تغيّر عليه شي في جولة الخريف');
-
+  ok(r3b.term === '202710' && !r3b.changed_at && !r3b.missing_since, 'وصف الخريف اللي رجع لترمه ما تغيّر عليه شي');
   await a.stop();
   st.server.close();
 
-  /* ── ترم التسجيل الجاي بلا مرجع وقائمته صغيرة (الصيفي صغير، والجدول ينزل على دفعات): ما ننذر ولا نكتب ── */
+  /* ═══ ٢) ٢٠ نوفمبر: التسجيل بعد ١٦ يوم — ترم الدراسة كما كان، ورسالته بلا اسم ترم ═══ */
+  {
+    const st2 = await makeOutside({ DB: DB(), pmu: { '202710': FALL, '202720': SPRING } });
+    const b = instance(st2, ['--at=2026-11-20T07:00:00Z']);
+    ok(await ready(b), '٢٠ نوفمبر: السيرفر قلع');
+    eq(((await b.health()).schedSync || {}).terms, ['202710'], '٢٠ نوفمبر: ترم المزامنة ترم الدراسة (الخريف) — التسجيل بعد ١٦ يوم');
+    await b.search('202710'); await settle(st2);
+    await b.search('202720'); await settle(st2);
+    ok(pendOf(st2, '202710', '10001').length === 1 && !pendOf(st2, '202720', '20005').length,
+      'الخريف في الطابور، والربيع ما يتابَع لين يقرب تسجيله');
+    b.warp(16 * 60 * 1000);
+    await wait(150);
+    await b.syncNow();
+    await settle(st2);
+    const tg1 = st2.TG.filter(m => m.chat === '7001');
+    ok(rowOf(st2, 1).instructor === 'Smith, John' && tg1.length === 1 && /تغيّر في جدولك/.test(tg1[0].text) &&
+      !/خريف|ربيع/.test(tg1[0].text.split('\n')[0]),
+      'وتصحيح الخريف ورسالته كما كانت (بلا اسم ترم — ترم الدراسة) — ' + JSON.stringify(tg1.map(m => m.text.slice(0, 50))));
+    await b.stop();
+    st2.server.close();
+  }
+
+  /* ═══ ٣) أيام ثانية: ١٥ ديسمبر يبقى الربيع (بين التسجيل المبكر وتسجيل يناير) · ٢٥ يناير الربيع ترم الدراسة · ٥ أبريل الصيفي ═══ */
+  for (const [at, term, want, why] of [
+    ['2026-12-15T07:00:00Z', '202710', ['202720'], '١٥ ديسمبر (التسجيل المبكر خلص وتسجيل يناير بعد ٢٦ يوم): يبقى الربيع'],
+    ['2027-01-25T07:00:00Z', '202720', ['202720'], '٢٥ يناير (الربيع صار ترم الدراسة، والمبكر للصيفي بعد ٧٦ يوم): الربيع'],
+    ['2027-04-05T07:00:00Z', '202720', ['202730'], '٥ أبريل (التسجيل المبكر للصيفي بعد ستة أيام): الصيفي']]) {
+    const st3 = await makeOutside({ DB: DB(), pmu: {} });
+    const c = instance(st3, ['--at=' + at, '--term=' + term]);
+    ok(await ready(c), at.slice(0, 10) + ': السيرفر قلع');
+    eq(((await c.health()).schedSync || {}).terms, want, why);
+    await c.stop();
+    st3.server.close();
+  }
+
+  /* ═══ ٤) ترم التسجيل الجاي بلا مرجع وقائمته صغيرة (الصيفي صغير، والجدول ينزل على دفعات): ما ننذر ولا نكتب ═══ */
   {
     const db = DB();
     db.app_state[0].value.feedPeak = [['202710', 122]];
@@ -291,17 +326,16 @@ const pendOf = (st, term, crn) => (st.DB.pending_changes || []).filter(p => p.te
     s = await b.search('202720');
     await settle(st2);
     const feedMsgs = st2.TG.filter(m => m.chat === '5555').slice(adminBefore).filter(m => /تغذية/.test(m.text));
-    eq(feedMsgs.length, 0, '**قائمة الربيع صغيرة وبلا مرجع: ولا إنذار «تغذية الجامعة ناقصة»** (المزامنة صارت للترمين — بلاه كل بحث صيفي ينذرك)');
+    eq(feedMsgs.length, 0, '**قائمة الربيع صغيرة وبلا مرجع: ولا إنذار «تغذية الجامعة ناقصة»** (بلاه كل بحث للترم الجاي ينذرك)');
     ok(!pendOf(st2, '202720', '20005').length && rowOf(st2, 2).room === 'M-OLD - 101' && !rowOf(st2, 4).missing_since,
       'وما كتبنا شي على جداول الربيع');
-    const h2 = await b.health();
-    const x = ((h2.schedSync || {}).lastBy || {})['202720'] || {};
+    const x = (((await b.health()).schedSync || {}).lastBy || {})['202720'] || {};
     ok(/صغيرة/.test(x.error || ''), 'واللوحة تقول ليش — ' + JSON.stringify(x.error || null));
     await b.stop();
     st2.server.close();
   }
 
-  /* ── اللوحة: «تحديث جداول الطلاب» تعرض الترمين بأسمائهما وآخر جولة لكل واحد ── */
+  /* ═══ ٥) اللوحة: «ترم المزامنة: ربيع 2026/2027 · ترم التسجيل الجاي» و«صفوف رجعت لترمها» ═══ */
   {
     let chromium = null;
     try { ({ chromium } = require('playwright')) } catch (e) {}
@@ -316,10 +350,9 @@ const pendOf = (st, term, crn) => (st.DB.pending_changes || []).filter(p => p.te
         schedSync: { last: { at: NOW - 25 * 60000, term: '202720', rows: 185, updated: 0, missing: 0, retagged: 22 },
           lastChange: null, runs: 4, totalUpdated: 110, markedMissing: 0, log: [], missingList: [], gapMin: 10,
           confirmAfterMin: 15, minSightings: 2, feedN: 1790, feedPeak: 1791, feedFloor: 100, activeTerm: '202710',
-          terms: ['202710', '202720'], termNames: { '202710': 'خريف 2026/2027', '202720': 'ربيع 2026/2027' },
-          lastBy: { '202710': { at: NOW - 5 * 60000, term: '202710', rows: 1442, updated: 2, missing: 5, retagged: 0 },
-                    '202720': { at: NOW - 25 * 60000, term: '202720', rows: 185, updated: 0, missing: 0, retagged: 22 } },
-          skippedTerms: 0, pendingNew: 0, pendingWaiting: 0, confirmed: 0, discarded: 0, notified: 0, notifySuppressed: 0,
+          terms: ['202720'], termNames: { '202710': 'خريف 2026/2027', '202720': 'ربيع 2026/2027' },
+          lastBy: { '202720': { at: NOW - 25 * 60000, term: '202720', rows: 185, updated: 0, missing: 0, retagged: 22 } },
+          skippedTerms: 3, pendingNew: 0, pendingWaiting: 0, confirmed: 0, discarded: 0, notified: 0, notifySuppressed: 0,
           notifyCap: 25, notifyRatio: 0.6, notifyFloor: 25, activeStudents: 0, stormApproved: 0, stormAbort: 0, pending: [] } };
       const server = http.createServer((req, res) => {
         const u = req.url.split('?')[0];
@@ -348,12 +381,9 @@ const pendOf = (st, term, crn) => (st.DB.pending_changes || []).filter(p => p.te
       const kv = await page.evaluate(() => { go('sys'); renderSys();
         return [...document.querySelectorAll('#sysBody .kv')].map(x => x.innerText.replace(/\s+/g, ' ').trim()) }).catch(() => []);
       const line = re => kv.find(x => re.test(x)) || '';
-      ok(/خريف 2026\/2027 · ربيع 2026\/2027/.test(line(/^ترم المزامنة/)),
-        '**اللوحة: «ترم المزامنة: خريف 2026/2027 · ربيع 2026/2027»** (كان رقم ترم الدراسة وحده) — ' + line(/^ترم المزامنة/));
-      ok(/^خريف 2026\/2027 .*1442 صف · صُحّح 2 · مفقودة 5/.test(line(/^خريف 2026\/2027/)),
-        'وسطر للخريف بآخر جولته — ' + line(/^خريف 2026\/2027/));
-      ok(/^ربيع 2026\/2027 .*185 صف · صُحّح 0 · رجع لترمه 22/.test(line(/^ربيع 2026\/2027/)),
-        '**وسطر للربيع: «رجع لترمه 22»** (صفوف خريف انحفظت بوسم الربيع) — ' + line(/^ربيع 2026\/2027/));
+      ok(/^ترم المزامنة ربيع 2026\/2027 · ترم التسجيل الجاي/.test(line(/^ترم المزامنة/)),
+        '**اللوحة: «ترم المزامنة: ربيع 2026/2027 · ترم التسجيل الجاي»** (كان رقم ترم الدراسة دائماً) — ' + line(/^ترم المزامنة/));
+      ok(/^صفوف رجعت لترمها 22$/.test(line(/^صفوف رجعت/)), '**و«صفوف رجعت لترمها 22»** (صفوف خريف انحفظت بوسم الربيع) — ' + line(/^صفوف رجعت/));
       ok(/^آخر جولة · ربيع 2026\/2027/.test(line(/^آخر جولة/)), 'و«آخر جولة» تقول لأي ترم — ' + line(/^آخر جولة/));
       const fit = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth).catch(() => 99);
       ok(fit <= 1, 'بلا تمرير أفقي على 390');

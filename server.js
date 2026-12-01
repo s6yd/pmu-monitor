@@ -6809,9 +6809,9 @@ async function adminHealth() {
       feedPeak: (SCHED_SYNC.last && SCHED_SYNC.last.feedPeak) || null,
       feedFloor: FEED_FLOOR,
       activeTerm: activeTerm(),
-      /* ترمات المزامنة وآخر جولة لكل واحد (schedSyncTerms) */
+      /* ترم المزامنة (schedSyncTerms) وأسماء الترمين — وآخر جولة لكل ترم */
       terms: schedSyncTerms(),
-      termNames: Object.fromEntries(schedSyncTerms().map(t => [t, payTermName(t)])),
+      termNames: Object.fromEntries(schedKnownTerms().map(t => [t, payTermName(t)])),
       lastBy: SCHED_SYNC.lastBy,
       skippedTerms: SCHED_SYNC.skippedTerms || 0,
       feedRejected: (SCHED_SYNC.last && SCHED_SYNC.last.feedRejected) || null,
@@ -7545,11 +7545,23 @@ let SCHED_SYNC = { at: 0, running: false, last: null, lastChange: null,
                    atBy: {}, runningBy: {}, lastBy: {} };
 const SCHED_SYNC_GAP = 10 * 60 * 1000;   /* لا نكتب في القاعدة أكثر من مرة كل 10 دقائق — لكل ترم */
 
-/* ترمات المزامنة: ترم الدراسة وترم التسجيل الجاي (لو غيره) — لقاها محمد (١ ديسمبر ٢٠٢٦: «الي يشيك التغير في جداول
-   الطلاب للحين على الترم الحالي المفروض خلاص يصير على ترم التسجيل»). كانت ترم الدراسة وحده، فتغيّر قاعة أو وقت أو دكتور
-   في شعبة ربيع حطّها الطالب في جدوله ما يوصله. كل ترم صفوفه وحدها (term=eq) مقابل قائمته وحدها، والصف ما يتصحّح إلا
-   لو رمز مادته نفس رمز الشعبة (CRN يتكرر بين الترمات — وبين الخريف والربيع ٠ من ١٨٧١ و١٧٠٧) */
+/* ترم المزامنة — ترم واحد في المرة: ترم التسجيل الجاي من أسبوع قبل أول فترة تسجيل له (لين يصير ترم الدراسة أو يتبدّل
+   بعد آخر نافذة له)، وغير كذا ترم الدراسة. قرار محمد (١ ديسمبر ٢٠٢٦): «الي يشيك التغير في جداول الطلاب للحين على الترم
+   الحالي المفروض خلاص يصير على ترم التسجيل»، ثم «احس خلاص الحين مو مهم نتابع تغير الفصل الحالي ماله داعي مرح يتغير فيه شي
+   المهم الحين الترم الجديد دامنا قريب فترة التسجيل». والأرقام معه: تصحيحات الخريف ١٧٧ من ٢١٠ في أول ثلاث أسابيع من الترم،
+   وفي نوفمبر وحدة. كانت ترم الدراسة وحده، فتغيّر قاعة أو وقت أو دكتور في شعبة ربيع حطّها الطالب ما يوصله.
+   كل ترم صفوفه وحدها (term=eq) مقابل قائمته، والصف ما يتصحّح إلا لو رمز مادته نفس رمز الشعبة (CRN يتكرر بين الترمات) */
+const SYNC_NEAR_DAYS = 7;
 function schedSyncTerms() {
+  const study = String(activeTerm());
+  const next = String(nextRegTerm() || '');
+  if (!/^\d{6}$/.test(next) || next === study) return [study];
+  const first = ACAD_CAL.filter(e => e.t === 'reg' && e.term === next).map(e => e.s).sort()[0];
+  return first && riyadhDate() >= dayShift(first, -SYNC_NEAR_DAYS) ? [next] : [study];
+}
+/* الترمات اللي نعرف منها ترم صف انحفظ بترم غلط (الدراسة والتسجيل الجاي) — ولو ما نتابع واحد منهما:
+   صف خريف بوسم الربيع يرجع للخريف وجولة الربيع وحدها شغّالة */
+function schedKnownTerms() {
   const out = [String(activeTerm())];
   const n = String(nextRegTerm() || '');
   if (/^\d{6}$/.test(n) && !out.includes(n)) out.push(n);
@@ -8294,7 +8306,7 @@ async function syncSchedules(term, courses, force) {
      المزامنة تربط بالـCRN، فلو انطلقت لترم غير النشط كتبت دكتور مادة
      على مادة أخرى وأرسلت «تغيّر في جدولك» عن شيء ما تغيّر.
      البحث يبقى حراً في كل الترمات — التصحيح والإشعارات وحدها محصورة. */
-  /* وترم التسجيل الجاي كذلك (schedSyncTerms) — كل ترم صفوفه وقائمته، والرمز لازم يطابق (تحت) */
+  /* ترم المزامنة (schedSyncTerms): ترم التسجيل الجاي قرب تسجيله، وغير كذا ترم الدراسة — والرمز لازم يطابق (تحت) */
   term = String(term).trim();
   if (!schedSyncTerms().includes(term)) {
     SCHED_SYNC.skippedTerms = (SCHED_SYNC.skippedTerms || 0) + 1;
@@ -8332,7 +8344,7 @@ async function syncSchedules(term, courses, force) {
     }
 
     /* ترم التسجيل الجاي بلا ذروة وقائمته صغيرة (جدوله ينزل على دفعات، والصيفي صغير أصلاً): ما عندنا مرجع نحكم به —
-       ما نكتب ولا ننذر. الإنذار لترم الدراسة كما كان (المزامنة صارت للترمين — schedSyncTerms) */
+       ما نكتب ولا ننذر. الإنذار لترم الدراسة كما كان (المزامنة صارت تنتقل للترم الجاي — schedSyncTerms) */
     if (!peak && feedN < FEED_FLOOR && term !== String(activeTerm())) {
       stat.feedN = feedN;
       stat.error = `قائمة ${payTermName(term)} صغيرة (${feedN} مادة) ولا مرجع لها بعد — ما كتبنا شي`;
@@ -8387,8 +8399,9 @@ async function syncSchedules(term, courses, force) {
       return live.get(crn + '#' + sessionKey(r.course_date, r.course_timing)) || 'skip';
     };
     /* صف انحفظ بترم غلط (الصفحة تكتب ترم الصف من قائمة البحث وقت الحفظ — ٢٩ صف خريف بوسم الربيع في الإنتاج):
-       رقمه ورمزه في قائمة ترم مزامنة ثاني وحده ⇒ يرجع لترمه بدل «مفقودة» (المساعد كان يقول عنها «اختفت») */
-    const others = schedSyncTerms().filter(t => t !== term).map(t => {
+       رقمه ورمزه في قائمة الترم الثاني (الدراسة أو التسجيل الجاي) وحده ⇒ يرجع لترمه بدل «مفقودة» (المساعد كان يقول
+       عنها «اختفت»). ترمه يتابعه لو صار ترم المزامنة، والمساعد وتنبيه النهائيات يقرونه بترمه الصح */
+    const others = schedKnownTerms().filter(t => t !== term).map(t => {
       const list = schedTermList(t);
       if (!list) return null;
       const m = new Map();
@@ -13631,7 +13644,7 @@ const server = http.createServer(async (req, res) => {
       if (act === 'sync-schedules') {
         if (req.method === 'POST') {
           const b = await readBody(req);
-          /* ترمات المزامنة كلها (الدراسة والتسجيل الجاي) — كان 202710 مكتوب ثابت */
+          /* ترم المزامنة (schedSyncTerms) — كان 202710 مكتوب ثابت */
           const terms = b.term ? [String(b.term).trim()] : schedSyncTerms();
           const stats = {};
           for (const t of terms) {
@@ -13640,7 +13653,7 @@ const server = http.createServer(async (req, res) => {
               stats[t] = await syncSchedules(t, r.courses, true);
             } catch (e) { stats[t] = { term: t, rows: 0, updated: 0, error: e.message } }
           }
-          /* stat: مجموع الترمين — رسالة اللوحة («فُحص … · صُحّح …») كما كانت */
+          /* stat: المجموع — رسالة اللوحة («فُحص … · صُحّح …») كما كانت */
           const all = Object.values(stats).filter(Boolean);
           const bad = all.find(s => s.error);
           const stat = { rows: all.reduce((n, s) => n + (s.rows || 0), 0),
