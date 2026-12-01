@@ -108,6 +108,7 @@ run test-meen-offer     "$F"
 run test-early-reg      "$S" "$F"
 run test-term-next      "$S" "$F" "$A"
 run test-sync-terms     "$S" "$A"
+run test-plan-report    "$F" "$A"
 run test-ai-page        "$F"
 
 echo
