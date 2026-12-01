@@ -148,12 +148,16 @@ const calJs = 'window.ACAD_CAL=' + JSON.stringify(CAL) + ';';
     await p.c.close();
   }
 
-  /* ── ١٥ ديسمبر: التسجيل المبكر خلص وتسجيل يناير بعد ٢٦ يوم — ترم الدراسة، والربيع «يبدأ 10 يناير» ── */
+  /* ── ١٥ ديسمبر: التسجيل المبكر خلص وتسجيل يناير بعد ٢٦ يوم — ترم الدراسة، والربيع «فترة التسجيل الجاية 10 يناير» ── */
   {
     const p = await openAt('2026-12-15T09:00:00+03:00', st());
     const v = await read(p);
     eq(v.def, '202710', '١٥ ديسمبر (النهائيات قدّام): البحث على ترم الدراسة');
-    ok(/هذا ترم التسجيل القادم/.test(v.spring || '') && /10 يناير/.test(v.spring || ''), 'والربيع: «التسجيل يبدأ 10 يناير» — ' + v.spring);
+    ok(/هذا ترم التسجيل القادم/.test(v.spring || '') && /فترة التسجيل الجاية تبدأ 10 يناير/.test(v.spring || ''),
+      'والربيع: «فترة التسجيل الجاية تبدأ 10 يناير» (التسجيل المبكر خلص — «التسجيل يبدأ» تلخبط اللي سجّل) — ' + v.spring);
+    await p.evaluate(() => { LANG = 'en'; applyLang() }).catch(() => {});
+    const en = await read(p);
+    ok(/next registration period starts 10 Jan/.test(en.spring || ''), '[en] «the next registration period starts 10 Jan» — ' + en.spring);
     await p.c.close();
   }
 
@@ -161,6 +165,23 @@ const calJs = 'window.ACAD_CAL=' + JSON.stringify(CAL) + ';';
   {
     const p = await openAt('2027-01-05T09:00:00+03:00', st());
     eq((await read(p)).def, '202720', '٥ يناير: البحث على الربيع (التسجيل بعد خمسة أيام)');
+    await p.c.close();
+  }
+
+  /* ── الصيفي: الدراسة ربيع، والتسجيل المبكر للصيفي ١١ أبريل وتأكيده ١٥ يونيو ── */
+  {
+    const spring = st({ term: '202720', regTerm: '202720', nextRegTerm: '202730' });
+    let p = await openAt('2027-04-05T09:00:00+03:00', spring);
+    let v = await read(p);
+    eq(v.def, '202730', '٥ أبريل: البحث على الصيفي (التسجيل المبكر بعد ستة أيام)');
+    ok(/هذا ترم التسجيل القادم — التسجيل يبدأ 11 أبريل/.test(v.summer || '') && /هذا الترم الحالي/.test(v.spring || ''),
+      'والصيفي «التسجيل يبدأ 11 أبريل»، والربيع «هذا الترم الحالي» — ' + JSON.stringify([v.summer, v.spring]));
+    await p.c.close();
+    /* بين الفترتين الربيع شغّال شهرين: البحث يرجع لترم الدراسة (لا الصيفي متواصلاً) */
+    p = await openAt('2027-04-25T09:00:00+03:00', spring);
+    v = await read(p);
+    eq(v.def, '202720', '٢٥ أبريل (الربيع شغّال، تأكيد الصيفي بعد ٥١ يوم): البحث على ترم الدراسة');
+    ok(/فترة التسجيل الجاية تبدأ 15 يونيو/.test(v.summer || ''), 'والصيفي «فترة التسجيل الجاية تبدأ 15 يونيو» — ' + v.summer);
     await p.c.close();
   }
 

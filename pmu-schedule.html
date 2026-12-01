@@ -6176,18 +6176,23 @@ function regTermCode(){
 /* ترم التسجيل الجاي (nextRegTerm من السيرفر — نفس «خطتي» والمساعد): وقت النافذة ترمها، وبعدها ترم النافذة الجاية.
    بلاه (سيرفر أقدم) null — والبحث كما كان */
 function nextRegTermCode(){ const st=MON_STATE||{}; return st.nextRegTerm||null }
-/* فترة تسجيله في التقويم اللي ما خلصت — الأقرب أول: «يبدأ 6 ديسمبر» أو «مفتوح لين 10 ديسمبر» */
-function nextRegEvent(){
+/* فترات تسجيله في التقويم (التسجيل المبكر وفترة التسجيل) بترتيبها */
+function nextRegPeriods(){
   const term=nextRegTermCode();
   const cal=(typeof ACAD_CAL!=='undefined'&&Array.isArray(ACAD_CAL))?ACAD_CAL:[];
-  if(!term||!cal.length)return null;
+  if(!term)return [];
+  return cal.filter(e=>e.t==='reg'&&e.term===term).sort((a,b)=>a.s<b.s?-1:a.s>b.s?1:0);
+}
+/* اللي ما خلصت منها — الأقرب أول: «يبدأ 6 ديسمبر» أو «مفتوح لين 10 ديسمبر» */
+function nextRegEvent(){
   const d=ksaNow().date;
-  return cal.filter(e=>e.t==='reg'&&e.term===term&&(e.e||e.s)>=d)
-            .sort((a,b)=>a.s<b.s?-1:a.s>b.s?1:0)[0]||null;
+  return nextRegPeriods().find(e=>(e.e||e.s)>=d)||null;
 }
 /* قبل فترة التسجيل بأسبوع وطولها: البحث يفتح على ترمها — حتى لو المراقبة موقوفة (regOpen = الجرس مفتوح وبس).
    لقاها محمد (١ ديسمبر ٢٠٢٦): البحث على الخريف قبل التسجيل المبكر للربيع بخمسة أيام، فغيّر «الترم النشط» من اللوحة
-   للربيع — وهو ترم الدراسة: «اليوم» والغياب والمواعيد والنهائيات تتبعه */
+   للربيع — وهو ترم الدراسة: «اليوم» والغياب والمواعيد والنهائيات تتبعه.
+   وبين فترتين ترم الدراسة (لا الجاي متواصلاً): بين التسجيل المبكر للصيفي (أبريل) وتأكيده (يونيو) الربيع شغّال شهرين —
+   وورقة الطباعة ووسم «في جدولك» والاستيراد على ترم البحث */
 const REG_NEAR_DAYS=7;
 function regSoon(){
   const e=nextRegEvent();
@@ -6218,11 +6223,15 @@ function termHint(){
     txt=ar?'هذا الترم الحالي':'This is the current term';
   else if(v&&v===nextRegTermCode()){
     /* ترم التسجيل الجاي: كان بلا سطر، والطالب ما يدري إنه هو اللي يسجّل فيه */
-    const e=nextRegEvent();
-    const inside=e&&ksaNow().date>=e.s;
+    const e=nextRegEvent(), d=ksaNow().date;
+    const inside=e&&d>=e.s;
+    /* فترة قبلها لنفس الترم خلصت (التسجيل المبكر) ⇒ «فترة التسجيل الجاية»: «التسجيل يبدأ» تلخبط اللي سجّل */
+    const after=nextRegPeriods().some(x=>(x.e||x.s)<d);
     txt=(ar?'📅 هذا ترم التسجيل القادم':'📅 This is the upcoming registration term')+
       (!e?'':inside
         ?(ar?' — التسجيل مفتوح لين '+calFmt(e.e||e.s):' — registration is open until '+calFmt(e.e||e.s))
+        :after
+        ?(ar?' — فترة التسجيل الجاية تبدأ '+calFmt(e.s):' — the next registration period starts '+calFmt(e.s))
         :(ar?' — التسجيل يبدأ '+calFmt(e.s):' — registration starts '+calFmt(e.s)));
   }
   if(!txt){ el.className='term-hint hide'; return }
