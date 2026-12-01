@@ -1634,6 +1634,7 @@ sections:[
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
  {t:'اسأل بدل ما تدوّر',isNew:1,d:'اضغط <b>؟</b> فوق جنب ⚙️ أو الشريط أعلى صفحة <b>اليوم</b>، أو اكتب <b dir="ltr">/ai</b> في بوت تيليغرام — واسأله بكلامك: «وش عندي بكرة؟» · «متى أتخرج؟» · «ابن لي جدول بدون خميس» · «فيه قاعة فاضية الحين؟».'},
  {t:'يجهّز وأنت تأكّد',isNew:1,d:'يقدر يجهّز لك غياب أو موعد أو تذكير أو شعبة لجدولك أو مراقبة — وما ينحفظ شي إلا لما تضغط <b>تأكيد</b>.'},
+ {t:'أرسل له ملفاً أو صورة',isNew:1,d:'في لوح Jadwalik AI اضغط <b>📎</b> وأرفق جدولك من بانر أو كشف Degree Works أو ملف خطة أو أي صورة — يقرأه ويقترح: يضيف الشعب لجدولك، أو يحفظ درجاتك في <b>📋 خطتي</b>، أو يرسل الخطة لفريقنا. وما ينضاف شي إلا بتأكيدك.'},
  {t:'وش يعرف عنك',isNew:1,d:'الأسئلة العامة (الشعب، الدكاترة، القاعات، التقويم، النهائيات) متاحة للكل. والأسئلة عن جدولك وغيابك وخطتك تحتاج <b>اشتراك الترم</b> بعد الفترة المجانية، وبياناتك عنده هي اللي أدخلتها أنت في الموقع. وإجاباته <b>إرشادية</b> — المرجع الرسمي الجامعة.'}]},
 
 {ic:'☀️',name:'يومك',isNew:1,items:[
@@ -1693,6 +1694,7 @@ sections:[
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
  {t:'Ask instead of searching',isNew:1,d:'Tap <b>?</b> at the top next to ⚙️ or the bar at the top of <b>Today</b>, or type <b>/ai</b> in the Telegram bot — and ask in your own words: “What do I have tomorrow?” · “When do I graduate?” · “Build me a schedule with no Thursday” · “Any free room now?”.'},
  {t:'It prepares, you confirm',isNew:1,d:'It can prepare an absence, a deadline, a reminder, a section for your schedule or a watch — nothing is saved until you tap <b>Confirm</b>.'},
+ {t:'Send it a file or photo',isNew:1,d:'In the Jadwalik AI sheet tap <b>📎</b> and attach your Banner schedule, Degree Works audit, a plan file or any photo — it reads it and suggests: adding the sections to your schedule, saving your grades to <b>📋 My Plan</b>, or sending the plan to our team. Nothing is saved until you confirm.'},
  {t:'What it knows about you',isNew:1,d:'General questions (sections, instructors, rooms, the calendar, finals) are open to everyone. Questions about your schedule, absences and plan need the <b>term subscription</b> after the free period, and what it knows about you is what you entered on the site. Its answers are <b>guidance</b> — the university is the official reference.'}]},
 
 {ic:'☀️',name:'Your day',isNew:1,items:[
