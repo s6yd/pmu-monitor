@@ -42,6 +42,10 @@ const WANT = [
   ['وش يعرف عنك', 'What it knows about you'],
   ['قاعة فاضية', 'A free room'],
   ['«مراقبتك» فوق البحث', '“Your watches” above Search'],
+  /* بلاغ «غلط في الخطة» من «خطتي» — ١ ديسمبر ٢٠٢٦ (test-plan-report) */
+  ['شفت غلط في الخطة؟', 'Spotted a mistake in the plan?'],
+  /* رفع ملف الخطة الأحدث — الدفعة الثانية (test-plan-upload) */
+  ['عندك ملف الخطة الأحدث؟', 'Have the latest plan file?'],
 ];
 for (const [ar, en] of WANT) {
   ok(!!find('ar', ar), `**الدليل فيه «${ar}»**`);
@@ -62,10 +66,15 @@ for (const [L, t, btn] of [
   ['ar', 'قاعة فاضية', '🚪 قاعة فاضية'], ['en', 'A free room', '🚪 Free room'],
   ['ar', '«مراقبتك» فوق البحث', 'تراقبها'], ['ar', '«مراقبتك» فوق البحث', 'مفتوحة الحين'], ['ar', '«مراقبتك» فوق البحث', 'الفحص الجاي'],
   ['en', '“Your watches” above Search', 'Open now'], ['en', '“Your watches” above Search', 'Next check'],
+  ['ar', 'شفت غلط في الخطة؟', 'بلّغ'], ['en', 'Spotted a mistake in the plan?', 'Report'],
+  ['ar', 'عندك ملف الخطة الأحدث؟', '📄 عندك ملف الخطة الأحدث؟ ارفعه'],
+  ['en', 'Have the latest plan file?', '📄 Have the latest plan file? Upload it'],
 ]) {
   ok(quoted(L, t).includes(btn) && has(btn), `**«${btn}» في الدليل واسمه في الصفحة نفسه** (${L})`);
 }
 ok(has(">${ar?'مراقبتك':'Your watches'}") || (has("'مراقبتك'") && has("'Your watches'")), 'وعنوان البطاقة «مراقبتك» / Your watches في الصفحة');
+ok(has("planFixBtn:'بلّغ'") && has("planFixBtn:'Report'") && has('onclick="reportPlan()" data-i18n="planFixBtn"'),
+   '**«بلّغ» / Report في الدليل = زر البلاغ في «خطتي» نفسه** (نصّه بلغتين، ويفتح لوح البلاغ)');
 for (const tab of ['📅 جدولي', '📋 خطتي', '🔍 البحث', '📅 Schedule', '📋 My Plan', '🔍 Search'])
   ok(has(`'${tab}`), `والتبويب «${tab}» اسمه في الصفحة`);
 ok(/command:\s*'ai'/.test(src) && /\/ai/.test(plain(find('ar', 'اسأل بدل ما تدوّر') && find('ar', 'اسأل بدل ما تدوّر').d)),

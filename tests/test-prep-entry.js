@@ -326,15 +326,28 @@ window.supabase={createClient:()=>({
     await ctx.close();
   }
 
-  /* ── هـ) بلاغ «غلط في الخطة» يقول من وين بدأ — تذكرة #81 جت بلاه ── */
+  /* ── هـ) بلاغ «غلط في الخطة» يقول من وين بدأ — تذكرة #81 جت بلاه ──
+     البلاغ صار لوحاً في «خطتي» (١ ديسمبر ٢٠٢٦ — test-plan-report) بدل نموذج الإعدادات: نقرأ البلاغ اللي
+     يوصلنا فعلاً (طلب /api/feedback) لا خانة الإعدادات */
   {
     const { pg, ctx } = await open(null, { pmu_major: 'CHEN', pmu_prep: true, pmu_prep_from: 'PP4' });
-    const v = await pg.evaluate(async () => {
-      if (typeof reportPlan !== 'function') return '';
-      reportPlan(); await new Promise(r => setTimeout(r, 400));
-      return (document.getElementById('fbText') || {}).value || '';
+    let sent = '';
+    await pg.route('**/api/feedback', async r => {
+      try { sent = JSON.parse(r.request().postData() || '{}').text || '' } catch (e) {}
+      await r.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
     });
-    ok(/CHEN \+ تحضيري من المتقدم/.test(v), 'بلاغ غلط الخطة يقول «تحضيري من المتقدم» — ' + v.slice(0, 60));
+    const ready = await pg.evaluate(async () => {
+      if (typeof reportPlan !== 'function') return false;
+      switchTab('plan'); reportPlan(); await new Promise(r => setTimeout(r, 300));
+      return !!document.getElementById('peCourse');
+    });
+    if (ready) {
+      await pg.selectOption('#peCourse', '__whole', { timeout: 3000 }).catch(() => {});
+      await pg.fill('#peText', 'فيه نسخة أحدث من الخطة', { timeout: 3000 }).catch(() => {});
+      await pg.click('#peSend', { timeout: 3000 }).catch(() => {});
+      await pg.waitForTimeout(500);
+    }
+    ok(/CHEN \+ تحضيري من المتقدم/.test(sent), 'بلاغ غلط الخطة يقول «تحضيري من المتقدم» — ' + sent.slice(0, 60));
     await ctx.close();
   }
 
