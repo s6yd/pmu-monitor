@@ -2518,9 +2518,16 @@ async function setPushover(){
   }catch(e){ toast(e.message,'err') }
 }
 
+/* «الترم النشط» = ترم الدراسة: «اليوم» والغياب والمواعيد والنهائيات ومزامنة الجداول تتبعه. البحث يفتح على ترم
+   التسجيل الجاي لحاله قبل التسجيل بأسبوع (searchTermCode في الصفحة) — فما يتغيّر عشان التسجيل. انغيّر مرة للربيع
+   عشان البحث (١ ديسمبر ٢٠٢٦)، فصار غياب الخريف ومواعيده ما تطلع قبل نهائياته */
 async function setTerm(){
-  const cur=((HEALTH&&HEALTH.monitorInfo)||{}).activeTerm||'';
-  const t=prompt('الترم النشط (10 خريف · 20 ربيع · 30 صيف):',cur);
+  const h=(HEALTH&&HEALTH.monitorInfo)||{};
+  const cur=h.activeTerm||'';
+  const t=prompt('ترم الدراسة: «اليوم» والغياب والمواعيد والنهائيات تتبعه.\n'+
+    'غيّره أول يوم دراسة في الترم الجديد — مو عشان التسجيل: البحث يفتح على ترم التسجيل الجاي لحاله.\n'+
+    (h.termEnv?'التلقائي من Render: '+h.termEnv+' (اكتبه يرجع تلقائي)\n':'')+
+    '(10 خريف · 20 ربيع · 30 صيف):',cur);
   if(t===null||t.trim()===cur)return;
   try{
     const r=await api('term-set',{body:{term:t.trim()}});
