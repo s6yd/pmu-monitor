@@ -1661,7 +1661,8 @@ sections:[
  {t:'«لا تؤجلها»',d:'المواد المعلّمة كذا تفتح لك مواد بعدها — تأجيلها يأخّر تخرّجك.'},
  {t:'احسب معدلك',d:'حط درجة أي مادة خلصتها والمعدل يتحدّث فوراً بنظام الجامعة (‎A+‎ = 4.00). وتقدر تسأل: كم لازم أجيب هذا الترم عشان أوصل معدل معيّن.'},
  {t:'اضغط مادة تشوف شعبها',d:'من الخطة أو المقترح — اضغط أي مادة ينقلك للبحث ويوريك شعبها وأوقاتها ودكاترتها في <b>ترم التسجيل القادم</b>.'},
- {t:'شفت غلط في الخطة؟',isNew:1,d:'في <b>📋 خطتي</b> اضغط <b>بلّغ</b> تحت المقترح: اختر المادة، ووش الغلط فيها (ترمها · متطلبها · ساعاتها …)، والصح لو تعرفه. يوصلنا مع اللي عندنا عنها، ونراجعه بملف الجامعة ونصلح الخطة.'}]},
+ {t:'شفت غلط في الخطة؟',isNew:1,d:'في <b>📋 خطتي</b> اضغط <b>بلّغ</b> تحت المقترح: اختر المادة، ووش الغلط فيها (ترمها · متطلبها · ساعاتها …)، والصح لو تعرفه. يوصلنا مع اللي عندنا عنها، ونراجعه بملف الجامعة ونصلح الخطة.'},
+ {t:'عندك ملف الخطة الأحدث؟',isNew:1,d:'في <b>📋 خطتي</b> اضغط <b>بلّغ</b> ثم <b>📄 عندك ملف الخطة الأحدث؟ ارفعه</b> وارفع ملف خطة تخصصك (PDF أو صورة واضحة). Jadwalik AI يقارنه بخطتنا، ويوصّل الملف والفروقات فريقنا للمراجعة — ونحدّث الخطة منه. يحتاج تسجيل دخول.'}]},
 
 {ic:'🔔',name:'تنبيهاتك',items:[
  {t:'راقب المواد المسكّرة',d:'أي مادة <code>CLOSE</code> جنبها <b>🔕</b> — اضغطه يصير <b>🔔</b>. السيرفر يفحص كل 5 دقائق (وكل دقيقتين أيام التسجيل) <b>حتى والموقع مسكّر</b>، فما تحتاج تفتح الصفحة.'},
@@ -1719,7 +1720,8 @@ sections:[
  {t:'“Do not delay”',d:'Courses marked this way unlock later ones — delaying them delays your graduation.'},
  {t:'Calculate your GPA',d:'Enter a grade for any finished course and your GPA updates instantly on the PMU scale (A+ = 4.00). You can also ask what you need this term to reach a target.'},
  {t:'Tap a course for its sections',d:'From the plan or the suggestion — tap any course and it jumps to Search showing its sections, times and instructors for the <b>upcoming registration term</b>.'},
- {t:'Spotted a mistake in the plan?',isNew:1,d:'In <b>📋 My Plan</b> tap <b>Report</b> under the suggestion: pick the course, what is wrong with it (its term · prerequisite · hours …) and the right one if you know it. It reaches us with what we have for it, and we check it against the university file and fix the plan.'}]},
+ {t:'Spotted a mistake in the plan?',isNew:1,d:'In <b>📋 My Plan</b> tap <b>Report</b> under the suggestion: pick the course, what is wrong with it (its term · prerequisite · hours …) and the right one if you know it. It reaches us with what we have for it, and we check it against the university file and fix the plan.'},
+ {t:'Have the latest plan file?',isNew:1,d:'In <b>📋 My Plan</b> tap <b>Report</b> then <b>📄 Have the latest plan file? Upload it</b> and upload your major’s plan (PDF or a clear photo). Jadwalik AI compares it with our plan and sends the file and the differences to our team for review — and we update the plan from it. Needs sign-in.'}]},
 
 {ic:'🔔',name:'Your alerts',items:[
  {t:'Monitor closed sections',d:'Any <code>CLOSE</code> course has a <b>🔕</b> — tap it to make it <b>🔔</b>. The server checks every 5 minutes (every 2 minutes on registration days) <b>even with the site closed</b>, so you never keep the page open.'},
