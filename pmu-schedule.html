@@ -1161,6 +1161,10 @@ border-radius:12px;padding:11px 13px;font-size:16px;font-family:var(--sans)}
 .ai-bar button{background:var(--accent);color:#fff;border:none;border-radius:12px;
 padding:11px 15px;font-size:13px;font-weight:600;font-family:var(--sans);cursor:pointer}
 .ai-bar button:disabled{opacity:.5}
+/* 📎 أرفق ملفاً (aiFile) — label فيه الخانة (سفاري الآيفون القديم ما يفتح الملفات من خانة مخفية بـdisplay:none) */
+.ai-bar .ai-file{flex:none;display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;
+background:var(--card);color:var(--text2);border:1px solid var(--border2);border-radius:12px;font-size:18px;cursor:pointer;
+position:relative}
 .ai-foot{display:flex;justify-content:space-between;gap:10px;margin-top:9px;
 font-size:11px;color:var(--text3);line-height:1.7}
 /* تقييم المساعد بعد المحادثة: بطاقة صغيرة تحت (في body)، ما تقفل شي وتختفي لحالها. تحت اللوحات (z-index أقل):
@@ -7769,7 +7773,11 @@ function renderAiSheet(keepLog){
     '<div class="ai-sub">'+escapeHtml(t('aiSub'))+'</div></div>'+
     '<button class="ai-x" onclick="closeAi(true)" aria-label="'+escapeHtml(t('aiClose'))+'">✕</button></div>'+
     '<div class="ai-log" id="aiLog"></div>'+
-    '<div class="ai-bar"><input id="aiQ" autocomplete="off" placeholder="'+
+    '<div class="ai-bar">'+(USER
+      ?'<label class="ai-file" id="aiFileBtn" title="'+escapeHtml(t('aiFile'))+'" aria-label="'+escapeHtml(t('aiFile'))+'">📎'+
+        '<input type="file" class="im-file" id="aiFileIn" accept="application/pdf,image/*" onchange="aiFile(this)"></label>'
+      :'<button type="button" class="ai-file" id="aiFileBtn" aria-label="'+escapeHtml(t('aiFile'))+'" onclick="aiFileGuest()">📎</button>')+
+    '<input id="aiQ" autocomplete="off" placeholder="'+
       escapeHtml(t('aiPh'))+'" onkeydown="if(event.key===\'Enter\')aiSend()">'+
     '<button id="aiSendBtn" onclick="aiSend()">'+escapeHtml(t('aiSend'))+'</button></div>'+
     '<div class="ai-foot"><span>'+escapeHtml(t('aiNote'))+
@@ -7851,6 +7859,104 @@ async function aiSend(){
   }
 }
 
+/* ═══ Jadwalik AI يقرأ الملفات — طلب محمد (١ ديسمبر ٢٠٢٦) ═══
+   📎 في اللوح: الملف (ومعه سؤاله) لـ/api/me/import بنوع auto، والسيرفر يقرأه بنداء واحد ويقول وش هو. الصفحة تعرض
+   وتقترح — والتنفيذ بالمراجعات الموجودة: جدول ⇒ مراجعة الاستيراد (imMatch) · درجات ⇒ مراجعة الدرجات (giReview) ·
+   خطة ⇒ رفع الخطة بنفس الملف (السيرفر حفظ قراءته) · غيره ⇒ جوابه نصاً. ما ينضاف شي إلا بضغطته. */
+const AI_FILE_PDF_MAX=4*1024*1024;
+function aiFileGuest(){
+  AI_MSGS.push({role:'bot',text:t('aiFileSignIn')});
+  renderAiSheet(true);
+}
+async function aiFile(input){
+  const f=input&&input.files&&input.files[0];
+  if(input)input.value='';
+  if(!f||AI_BUSY)return;
+  if(!USER)return aiFileGuest();
+  const qi=document.getElementById('aiQ');
+  const q=qi?String(qi.value||'').trim().slice(0,300):'';
+  if(qi)qi.value='';
+  const say=(text,bad)=>{ AI_MSGS.push({role:'bot',text,bad:!!bad}); renderAiSheet(true) };
+  AI_MSGS.push({role:'me',text:'📎 '+(f.name||'')+(q?'\n'+q:'')});
+  const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
+  let media, data;
+  try{
+    if(isPdf){ if(f.size>AI_FILE_PDF_MAX)return say(t('aiFileBig'),true); media='application/pdf'; data=await imB64(f) }
+    else if(/^image\//.test(f.type||'')){
+      const b=await shrink(f,IM_IMG_SIDE);
+      if(b.size>IM_IMG_MAX)return say(t('aiFileBig'),true);
+      media='image/jpeg'; data=await imB64(b);
+    }else return say(t('aiFileType'),true);
+  }catch(e){ return say(t('aiFileOpen'),true) }
+  AI_BUSY=true;
+  const btn=document.getElementById('aiSendBtn');
+  if(btn)btn.disabled=true;
+  AI_MSGS.push({role:'bot',text:t('aiFileRead')});
+  renderAiLog();
+  let r=null;
+  try{ r=await meFetch('/api/me/import','POST',{kind:'auto',media,data,q,major:majorChosen()?MAJOR:null}) }catch(e){ r=null }
+  AI_MSGS.pop();
+  AI_BUSY=false;
+  if(r&&r.used&&AI_ST)AI_ST.used=r.used;
+  if(!r)return say(t('aiErr'),true);
+  if(!r.ok)return say(r.msg||t('aiErr'),true);
+  aiFileResult(r,{media,data,src:isPdf?'pdf':'image'});
+}
+function aiFileResult(r,file){
+  const bot=text=>AI_MSGS.push({role:'bot',text});
+  const act=p=>AI_MSGS.push({role:'act',local:true,p});
+  if(r.kind==='schedule'){
+    bot(t('aiFileSched').replace('%n',nOf((r.rows||[]).length,'sec')).replace('%t',r.term?' — '+termLabel(r.term):''));
+    act({action:'import_schedule',rows:r.rows||[],term:r.term||'',ev:r.ev||null,src:file.src,skipped:r.skipped||0});
+  }else if(r.kind==='grades'){
+    /* الدرجات تنحط على خطته — بلا تخصص ما فيه خطة */
+    if(!majorChosen())bot(t('aiFileNoMajor'));
+    else{
+      bot(t('aiFileGrades').replace('%n',nOf((r.rows||[]).length,'course')).replace('%g',r.gpa?t('aiFileGpa').replace('%g',r.gpa):''));
+      act({action:'import_grades',r:{rows:r.rows||[],gpa:r.gpa||'',skipped:r.skipped||0},ev:r.ev||null,src:file.src});
+    }
+  }else if(r.kind==='plan'){
+    if(r.dup)bot(t('aiFilePlanDup'));
+    else if(r.same)bot(t('aiFilePlanSame').replace('%p',r.program||r.major||''));
+    else{
+      bot(t('aiFilePlan').replace('%p',r.program||r.major||'').replace('%n',nOf(r.diffs||0,'diff')));
+      act({action:'plan_upload',media:file.media,data:file.data,major:r.major||null});
+    }
+  }else bot(String(r.answer||t('aiErr')));
+  renderAiSheet(true);
+}
+/* بطاقات الملف: التنفيذ بالمراجعات نفسها (الإضافة والحفظ بضغطته هناك) ورفع الخطة نفسه */
+const AI_FILE_ACTS={
+  import_schedule:{
+    label:p=>t('aiActImSched').replace('%n',nOf((p.rows||[]).length,'sec')),
+    run:p=>{
+      closeAi(); openImport();
+      IM.ev=p.ev||null; IM.src=p.src||'pdf'; IM.logged=false; IM.stats=null; IM.skipped=Number(p.skipped)||0;
+      const terms=imTerms(), term=(p.term&&terms.includes(p.term))?p.term:IM.term;
+      imMatch(p.rows||[],term);
+      return true;
+    },
+  },
+  import_grades:{
+    label:p=>t('aiActImGrades').replace('%n',nOf(((p.r||{}).rows||[]).length,'course')),
+    run:p=>{
+      closeAi(); openGrades();
+      GI.ev=p.ev||null; GI.src=p.src||'pdf'; GI.logged=false; GI.stats=null;
+      giReview(p.r||{});
+      return true;
+    },
+  },
+  plan_upload:{
+    label:()=>t('aiActPlanUp'),
+    run:async p=>{
+      const r=await meFetch('/api/me/plan-upload','POST',{media:p.media,data:p.data,major:p.major||null}).catch(()=>null);
+      if(!r||!r.ok){ showToast((r&&r.msg)||t('aiErr'),'err'); return false }
+      showToast(t(r.dup?'aiFilePlanDup':'aiFileSent'),'success');
+      return true;
+    },
+  },
+};
+
 /* التذكير: صف في reminders، والسيرفر يرسله على تلقرام في وقته.
    `env` في الصف لأن البيئتين تتشاركان القاعدة — كل بيئة ترسل صفوفها،
    وإلا وصلت الرسالة مرتين أو وصلت من نسخة التجربة. */
@@ -7919,8 +8025,10 @@ const AI_ACTS={
   },
 };
 
+/* أفعال الملف محلية (aiFileResult): اقتراح من النموذج باسمها ما يصير بطاقة — local يحدد القائمة */
+const aiActOf=m=>(m&&m.local?AI_FILE_ACTS:AI_ACTS)[m&&m.p&&m.p.action];
 function aiActCard(m,i){
-  const a=AI_ACTS[m.p&&m.p.action];
+  const a=aiActOf(m);
   if(!a)return '';
   if(m.done==='ok')
     return '<div class="ai-act done">✅ '+escapeHtml(t('aiActDone'))+'</div>';
@@ -7939,7 +8047,7 @@ function aiActCard(m,i){
 async function aiDo(i){
   const m=AI_MSGS[i];
   if(!m||m.role!=='act'||m.done||m.busy)return;
-  const a=AI_ACTS[m.p&&m.p.action];
+  const a=aiActOf(m);
   if(!a){ m.done='err'; renderAiLog(); return }
   m.busy=true; renderAiLog();
   let ok=false;
@@ -10597,7 +10705,7 @@ function maybeShowGuide(){
 const I18N={
 ar:{aiTitle:'Jadwalik AI',aiSub:'يجاوبك من جدولك وخطتك وبيانات الموقع — وما يخترع',
 aiPh:'اسأل عن جدولك أو خطتك...',aiSend:'إرسال',aiNew:'محادثة جديدة',aiClose:'إغلاق',
-aiThinking:'أفكّر…',aiErr:'ما وصل رد — جرّب بعد شوي',
+aiThinking:'أفكّر…',aiFile:'أرفق ملف أو صورة',aiFileRead:'أقرأ الملف…',aiFileSignIn:'سجّل دخولك بقوقل عشان أقرأ ملفك — الجدول والدرجات تنحفظ في حسابك.',aiFileNoMajor:'قريت درجاتك، بس اختر تخصصك أول من ⚙️ الإعدادات عشان أحطها على خطتك.',aiFileSched:'قريت جدولك: %n%t. راجعها قبل ما تنضاف لجدولك 👇',aiFileGrades:'قريت درجاتك: %n%g. راجعها قبل ما تنحفظ في «خطتي» 👇',aiFilePlan:'هذي خطة %p — لقيت %n عن خطتنا. ترسلها لفريقنا يراجعها ويحدّث الخطة منها؟',aiFilePlanSame:'هذي خطة %p — قارنّاها بخطتنا ولقيناها مطابقة 👍',aiFilePlanDup:'ملف الخطة هذا وصلنا من قبل — شكراً لك 🙏',aiFileBig:'الملف كبير — ارفع ملفاً أصغر أو صوّر الصفحة.',aiFileType:'أقدر أقرأ ملف PDF أو صورة.',aiFileOpen:'ما قدرت أفتح الملف — جرّب ملفاً ثانياً.',aiFileGpa:' · المعدل %g',aiActImSched:'📥 راجع %n وأضفها لجدولي',aiActImGrades:'📥 راجع %n واحفظها في «خطتي»',aiActPlanUp:'📤 أرسل الملف لفريقنا',aiFileSent:'وصل الملف فريقنا 🙏',aiErr:'ما وصل رد — جرّب بعد شوي',
 aiRateQ:'أفادك Jadwalik AI في هالمحادثة؟',aiRateUp:'👍 أفادني',aiRateDown:'👎 ما أفادني',
 aiRateWhyQ:'وش كان ناقص؟',aiRateW_wrong:'معلومة غلط',aiRateW_misread:'ما فهم سؤالي',
 aiRateW_cant:'ما قدر يسوي اللي طلبته',aiRateW_slow:'بطيء',aiRateNotePh:'اكتب لنا وش صار (اختياري)',
@@ -10773,7 +10881,7 @@ PP1:'المستوى التأسيسي — Pre-Beginner',PP2:'المستوى ال�
 
 en:{aiTitle:'Jadwalik AI',aiSub:'Answers from your schedule, plan and site data — it replies in Arabic',
 aiPh:'Ask about your schedule or plan...',aiSend:'Send',aiNew:'New chat',aiClose:'Close',
-aiThinking:'Thinking…',aiErr:'No reply — try again shortly',
+aiThinking:'Thinking…',aiFile:'Attach a file or photo',aiFileRead:'Reading the file…',aiFileSignIn:'Sign in with Google so I can read your file — your schedule and grades are saved to your account.',aiFileNoMajor:'I read your grades, but pick your major first in ⚙️ Settings so I can put them on your plan.',aiFileSched:'I read your schedule: %n%t. Review before adding 👇',aiFileGrades:'I read your grades: %n%g. Review before saving to My Plan 👇',aiFilePlan:'This is the %p plan — I found %n from ours. Send it to our team to review and update the plan?',aiFilePlanSame:'This is the %p plan — it matches ours 👍',aiFilePlanDup:'We already have this plan file — thank you 🙏',aiFileBig:'The file is too big — upload a smaller one or a photo of the page.',aiFileType:'I can read a PDF or a photo.',aiFileOpen:'Couldn’t open the file — try another one.',aiFileGpa:' · GPA %g',aiActImSched:'📥 Review %n and add to my schedule',aiActImGrades:'📥 Review %n and save to My Plan',aiActPlanUp:'📤 Send the file to our team',aiFileSent:'The file reached our team 🙏',aiErr:'No reply — try again shortly',
 aiRateQ:'Did Jadwalik AI help you in this chat?',aiRateUp:'👍 Helpful',aiRateDown:'👎 Not helpful',
 aiRateWhyQ:'What went wrong?',aiRateW_wrong:'Wrong info',aiRateW_misread:"Didn't get my question",
 aiRateW_cant:"Couldn't do what I asked",aiRateW_slow:'Slow',aiRateNotePh:'Tell us what happened (optional)',

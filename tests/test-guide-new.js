@@ -46,6 +46,8 @@ const WANT = [
   ['شفت غلط في الخطة؟', 'Spotted a mistake in the plan?'],
   /* رفع ملف الخطة الأحدث — الدفعة الثانية (test-plan-upload) */
   ['عندك ملف الخطة الأحدث؟', 'Have the latest plan file?'],
+  /* المساعد يقرأ الملفات (test-ai-file) */
+  ['أرسل له ملفاً أو صورة', 'Send it a file or photo'],
 ];
 for (const [ar, en] of WANT) {
   ok(!!find('ar', ar), `**الدليل فيه «${ar}»**`);
@@ -69,6 +71,7 @@ for (const [L, t, btn] of [
   ['ar', 'شفت غلط في الخطة؟', 'بلّغ'], ['en', 'Spotted a mistake in the plan?', 'Report'],
   ['ar', 'عندك ملف الخطة الأحدث؟', '📄 عندك ملف الخطة الأحدث؟ ارفعه'],
   ['en', 'Have the latest plan file?', '📄 Have the latest plan file? Upload it'],
+  ['ar', 'أرسل له ملفاً أو صورة', '📎'], ['en', 'Send it a file or photo', '📎'],
 ]) {
   ok(quoted(L, t).includes(btn) && has(btn), `**«${btn}» في الدليل واسمه في الصفحة نفسه** (${L})`);
 }
