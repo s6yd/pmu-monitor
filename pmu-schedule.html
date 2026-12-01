@@ -1601,6 +1601,10 @@ padding:8px 12px;font-size:12px;font-weight:600;font-family:var(--sans);cursor:p
 line-height:1.6;box-sizing:border-box}
 .pe-send{display:block;width:100%;margin-top:16px}
 .pe-send:disabled{opacity:.5;box-shadow:none;cursor:default}
+/* «📄 عندك ملف الخطة الأحدث؟ ارفعه» (peMode) — نفس شكل زر الدرجات الخفيف، والرجوع سطر نص */
+.pe-up{margin:12px 0 0}
+.pe-back{display:block;margin:12px auto 0;background:none;border:none;color:var(--text2);font-family:var(--sans);
+font-size:12.5px;font-weight:600;cursor:pointer;padding:8px 10px}
 .sem-all{background:transparent;border:1px solid var(--border2);color:var(--text3);
 font-family:var(--mono);font-size:10px;line-height:1;padding:5px 7px;
 border-radius:7px;cursor:pointer;margin-inline-start:7px;letter-spacing:-1px}
@@ -11092,7 +11096,7 @@ const PE_TYPES={
   other:['💬 شي ثاني','💬 Something else']
 };
 const PE_MIN=3;            /* أقل كلام لما الكلام هو البلاغ */
-let PE={code:'',type:'',text:'',busy:false};
+let PE={code:'',type:'',text:'',busy:false,mode:'',up:null};
 const peSpecial=()=>PE.code==='__missing'||PE.code==='__whole';
 /* المادة في خطته المرسومة: {c, sem} — والاختياري التقني {c, tech} (بياناته متطلبات بلا اسم ولا ساعات) */
 function peFind(code){
@@ -11166,7 +11170,7 @@ function reportPlan(){
   const ov=document.getElementById('peOv');
   if(!ov)return;
   if(typeof closeGuide==='function')closeGuide();
-  PE={code:'',type:'',text:'',busy:false};
+  PE={code:'',type:'',text:'',busy:false,mode:'',up:null};
   ov.classList.add('open');
   document.body.style.overflow='hidden';
   renderPlanReport();
@@ -11184,14 +11188,20 @@ function renderPlanReport(){
   const tech=Object.keys(TECH_ELECTIVES||{});
   const f=(PE.code&&!peSpecial())?peFind(PE.code):null;
   const showText=peSpecial()||(f&&PE.type);
-  /* مادة مختارة ⇒ القائمة LTR: اسمها لاتيني، وفي RTL ينقصّ رمزها من أوله («2311 · Principles…» بلا CHEN) */
-  box.innerHTML=`<div class="guide-grip"></div>
-    <div class="guide-head"><h2>${ar?'🛠️ بلّغ عن غلط في الخطة':'🛠️ Report a plan mistake'}</h2>
+  const fm=PE.mode==='file';
+  const head=`<div class="guide-grip"></div>
+    <div class="guide-head"><h2>${fm?(ar?'📄 ارفع ملف الخطة الأحدث':'📄 Upload the latest plan file')
+      :(ar?'🛠️ بلّغ عن غلط في الخطة':'🛠️ Report a plan mistake')}</h2>
       <button class="guide-close" onclick="closePlanReport()" aria-label="${ar?'إغلاق':'Close'}">✕</button></div>
-    <div class="pe-ctx" id="peCtx">${ar?'خطتك: ':'Your plan: '}<b>${escapeHtml(peCtxText(ar))}</b></div>
+    <div class="pe-ctx" id="peCtx">${ar?'خطتك: ':'Your plan: '}<b>${escapeHtml(peCtxText(ar))}</b></div>`;
+  if(fm){ box.innerHTML=head+peFileHTML(ar); return }
+  /* مادة مختارة ⇒ القائمة LTR: اسمها لاتيني، وفي RTL ينقصّ رمزها من أوله («2311 · Principles…» بلا CHEN) */
+  box.innerHTML=head+`
     ${hasAltPlan(MAJOR)?`<div class="pe-ver">${ar
       ?'لتخصصك نسختين من الخطة — تأكد إنك على نسختك (بطاقة النسخة فوق الخطة) قبل ما تبلّغ.'
       :'Your major has two plan versions — make sure you are on yours (the version card above the plan) first.'}</div>`:''}
+    ${aiShown()?`<button type="button" class="gi-open pe-up" id="peUp" onclick="peMode('file')">${
+      ar?'📄 عندك ملف الخطة الأحدث؟ ارفعه':'📄 Have the latest plan file? Upload it'}</button>`:''}
     <div class="pe-lbl">${ar?'وين الغلط؟':'Where is the mistake?'}</div>
     <select class="pe-sel" id="peCourse" dir="${f||!ar?'ltr':'rtl'}" onchange="pePick(this.value)">
       ${opt('',ar?'— اختر المادة —':'— Pick the course —')}
@@ -11242,6 +11252,62 @@ async function sendPlanReport(){
     PE.busy=false; renderPlanReport();
     showToast(t('fbFail')+' — '+e.message,'err');
   }
+}
+/* ═══ رفع ملف الخطة الأحدث — الدفعة الثانية (قرار محمد: «ارسل لي الملف مع الفرق») ═══
+   من نفس اللوح: الطالب يختار ملف خطة تخصصه، والسيرفر (planUpload) يقرأه ويقارنه بخطتنا ويوصّل الملف والفروقات لمحمد.
+   الصفحة ما تقرّر شي: تعرض اللي يرجّعه السيرفر (وصل · مطابق · وصل من قبل · أو رسالته). يحتاج حساباً (القراءة سؤال
+   للمساعد على حسابه) — والزر مخفي لو المساعد مقفل (aiShown). */
+const PE_PDF_MAX=4*1024*1024;
+function peMode(m){ PE.mode=m==='file'?'file':''; PE.up=null; renderPlanReport() }
+function peSignIn(){ showAuthNote(LANG==='ar'?'سجّل دخولك عشان ترفع ملف الخطة.':'Sign in to upload the plan file.') }
+function peFileHTML(ar){
+  const U=PE.up||{state:'pick'};
+  const back=`<button type="button" class="pe-back" onclick="peMode('')">${ar?'← رجوع للبلاغ':'← Back to the report'}</button>`;
+  if(U.state==='reading')return `<div class="rm-empty"><div class="spinner" style="margin:0 auto 12px"></div>${
+    ar?'نقرأ الخطة ونقارنها بخطتنا…':'Reading the plan and comparing it with ours…'}</div>`;
+  if(U.state==='done'){
+    const r=U.r||{}, n=nOf(r.diffs||0,'diff');
+    const msg=r.dup?(ar?'وصلنا هالملف من قبل — شكراً لك 🙏':'We already have this file — thank you 🙏')
+      :r.same?(ar?'قارنّاه بخطتنا ولقيناها مطابقة 👍 — شكراً لك.':'We compared it with our plan and they match 👍 — thank you.')
+      :(ar?`وصلنا الملف 🙏 — لقينا ${n} بين ملفك وخطتنا، ووصل فريقنا للمراجعة.`
+          :`Got the file 🙏 — we found ${n} between your file and our plan, and sent it to our team for review.`);
+    return `<div class="im-msg" id="peUpMsg">${escapeHtml(msg)}</div>
+      <button class="demo-btn pe-send" onclick="closePlanReport()">${ar?'تم':'Done'}</button>`;
+  }
+  const lead=`<div class="guide-lead" style="margin-top:12px">${ar
+    ?'ارفع ملف خطة تخصصك (PDF أو صورة واضحة) — Jadwalik AI يقارنه بخطتنا، ويوصّل الملف والفروقات فريقنا للمراجعة.'
+    :'Upload your major’s plan file (PDF or a clear photo) — Jadwalik AI compares it with our plan and sends the file and the differences to our team for review.'}</div>`;
+  if(!USER)return lead+`<div class="im-msg">${ar?'سجّل دخولك بقوقل عشان ترفع الملف — يوصلنا باسمك ونقدر نرد عليك.'
+      :'Sign in with Google to upload the file — it reaches us with your name so we can reply.'}</div>
+    <button class="demo-btn pe-send" onclick="peSignIn()">${ar?'سجّل دخولك':'Sign in'}</button>`+back;
+  return lead+(U.msg?`<div class="im-msg${U.bad?' bad':''}">${escapeHtml(U.msg)}</div>`:'')+`
+    <label class="demo-btn im-pick">${ar?'📄 اختر ملف الخطة':'📄 Pick the plan file'}
+      <input type="file" class="im-file" id="peFileIn" accept="application/pdf,image/*" onchange="peFile(this)"></label>
+    <div class="im-priv">${ar?'يوصل الملف فريق جدولك للمراجعة مع اسمك — ونستعمله لتحديث الخطة بس.'
+      :'The file reaches the Jadwalik team for review with your name — we only use it to update the plan.'}</div>`+back;
+}
+async function peFile(input){
+  const f=input&&input.files&&input.files[0], ar=LANG==='ar';
+  if(input)input.value='';
+  if(!f)return;
+  const fail=m=>{ PE.up={state:'pick',msg:m,bad:true}; renderPlanReport() };
+  if(!USER)return fail(ar?'سجّل دخولك بقوقل عشان ترفع الملف.':'Sign in with Google to upload the file.');
+  const big=ar?'الملف كبير — ارفع ملف الخطة نفسه (PDF)، أو صوّر الصفحة.':'The file is too big — upload the plan PDF itself, or a photo of the page.';
+  const isPdf=f.type==='application/pdf'||/\.pdf$/i.test(f.name||'');
+  let media, data;
+  try{
+    if(isPdf){ if(f.size>PE_PDF_MAX)return fail(big); media='application/pdf'; data=await imB64(f) }
+    else if(/^image\//.test(f.type||'')){
+      const b=await shrink(f,IM_IMG_SIDE);
+      if(b.size>IM_IMG_MAX)return fail(big);
+      media='image/jpeg'; data=await imB64(b);
+    }else return fail(ar?'اختر ملف PDF أو صورة لخطة تخصصك.':'Pick a PDF or a photo of your major’s plan.');
+  }catch(e){ return fail(ar?'ما قدرت أفتح الملف — جرّب ملفاً ثانياً.':'Couldn’t open the file — try another one.') }
+  PE.up={state:'reading'}; renderPlanReport();
+  const r=await meFetch('/api/me/plan-upload','POST',{media,data,major:majorChosen()?MAJOR:null}).catch(()=>null);
+  if(!r)return fail(ar?'ما وصل الملف — جرّب بعد شوي.':'The file did not reach us — try again shortly.');
+  if(!r.ok)return fail(r.msg||(ar?'ما قدرت أقرأ الملف.':'Couldn’t read the file.'));
+  PE.up={state:'done',r}; renderPlanReport();
 }
 
 function markSem(id){
@@ -11355,6 +11421,7 @@ const N_FORMS={
   day:[['يوم واحد','يومين','أيام','يوم'],['day','days']],
   watch:[['مراقبة وحدة','مراقبتين','مراقبات','مراقبة'],['watch','watches']],
   exam:[['اختبار واحد','اختبارين','اختبارات','اختبار'],['exam','exams']],
+  diff:[['فرق واحد','فرقين','فروقات','فرق'],['difference','differences']],
 };
 function nWord(n){return LANG==='ar'&&(n===1||n===2)}
 function nUnit(n,k){
