@@ -6809,6 +6809,10 @@ async function adminHealth() {
       feedPeak: (SCHED_SYNC.last && SCHED_SYNC.last.feedPeak) || null,
       feedFloor: FEED_FLOOR,
       activeTerm: activeTerm(),
+      /* ترم المزامنة (schedSyncTerms) وأسماء الترمين — وآخر جولة لكل ترم */
+      terms: schedSyncTerms(),
+      termNames: Object.fromEntries(schedKnownTerms().map(t => [t, payTermName(t)])),
+      lastBy: SCHED_SYNC.lastBy,
       skippedTerms: SCHED_SYNC.skippedTerms || 0,
       feedRejected: (SCHED_SYNC.last && SCHED_SYNC.last.feedRejected) || null,
       crnRejected: (SCHED_SYNC.last && SCHED_SYNC.last.crnRejected) || 0,
@@ -7536,8 +7540,42 @@ function cacheSnapshot() {
    الصف الواحد يُصحَّح لكل الطلاب دفعة وحدة لأن الفلترة بالـ CRN. */
 
 let SCHED_SYNC = { at: 0, running: false, last: null, lastChange: null,
-                   runs: 0, totalUpdated: 0 };
-const SCHED_SYNC_GAP = 10 * 60 * 1000;   /* لا نكتب في القاعدة أكثر من مرة كل 10 دقائق */
+                   runs: 0, totalUpdated: 0,
+                   /* لكل ترم: وقت آخر جولة · قفلها · ملخّصها (اللوحة تعرض الترمين) */
+                   atBy: {}, runningBy: {}, lastBy: {} };
+const SCHED_SYNC_GAP = 10 * 60 * 1000;   /* لا نكتب في القاعدة أكثر من مرة كل 10 دقائق — لكل ترم */
+
+/* ترم المزامنة — ترم واحد في المرة: ترم التسجيل الجاي من أسبوع قبل أول فترة تسجيل له (لين يصير ترم الدراسة أو يتبدّل
+   بعد آخر نافذة له)، وغير كذا ترم الدراسة. قرار محمد (١ ديسمبر ٢٠٢٦): «الي يشيك التغير في جداول الطلاب للحين على الترم
+   الحالي المفروض خلاص يصير على ترم التسجيل»، ثم «احس خلاص الحين مو مهم نتابع تغير الفصل الحالي ماله داعي مرح يتغير فيه شي
+   المهم الحين الترم الجديد دامنا قريب فترة التسجيل». والأرقام معه: تصحيحات الخريف ١٧٧ من ٢١٠ في أول ثلاث أسابيع من الترم،
+   وفي نوفمبر وحدة. كانت ترم الدراسة وحده، فتغيّر قاعة أو وقت أو دكتور في شعبة ربيع حطّها الطالب ما يوصله.
+   كل ترم صفوفه وحدها (term=eq) مقابل قائمته، والصف ما يتصحّح إلا لو رمز مادته نفس رمز الشعبة (CRN يتكرر بين الترمات) */
+const SYNC_NEAR_DAYS = 7;
+function schedSyncTerms() {
+  const study = String(activeTerm());
+  const next = String(nextRegTerm() || '');
+  if (!/^\d{6}$/.test(next) || next === study) return [study];
+  const first = ACAD_CAL.filter(e => e.t === 'reg' && e.term === next).map(e => e.s).sort()[0];
+  return first && riyadhDate() >= dayShift(first, -SYNC_NEAR_DAYS) ? [next] : [study];
+}
+/* الترمات اللي نعرف منها ترم صف انحفظ بترم غلط (الدراسة والتسجيل الجاي) — ولو ما نتابع واحد منهما:
+   صف خريف بوسم الربيع يرجع للخريف وجولة الربيع وحدها شغّالة */
+function schedKnownTerms() {
+  const out = [String(activeTerm())];
+  const n = String(nextRegTerm() || '');
+  if (/^\d{6}$/.test(n) && !out.includes(n)) out.push(n);
+  return out;
+}
+/* قائمة ترم من الكاش (البحث «الكل»، أو الجنسان من الدورة أو المحفوظ) — نعرف منها ترم صف انحفظ بترم غلط */
+function schedTermList(term) {
+  const all = coursesCache.get(`${term}|ALL|ALL`);
+  if (all && Array.isArray(all.courses) && all.courses.length) return all.courses;
+  const m = coursesCache.get(`${term}|ALL|M1`), f = coursesCache.get(`${term}|ALL|F1`);
+  const out = [].concat((m && m.courses) || [], (f && f.courses) || []);
+  return out.length ? out : null;
+}
+const schedCode = s => String(s || '').trim().toUpperCase().replace(/\s+/g, ' ');
 
 /* سجل التغييرات: آخر 40 تصحيحاً بتفاصيلها (من → إلى).
    في الذاكرة فقط — يُصفَّر مع كل إعادة نشر على Render. */
@@ -8019,8 +8057,11 @@ async function notifyChanges(list, stat) {
       return `📌 <b>${escP(it.code)} §${escP(it.section)}</b>\n` + lines.join('\n') + cl;
     }).join('\n\n');
 
+    /* جدول ترم غير ترم الدراسة (الربيع وقت التسجيل): نسمّيه — وإلا ظن إنه جدول الترم اللي يدرسه */
+    const tn = stat && stat.term && String(stat.term) !== String(activeTerm())
+      ? ' — ' + escP(payTermName(stat.term)) : '';
     const r = await sendMsg(cid,
-      `🔔 <b>تغيّر في جدولك</b>\n\n${body}\n\n` +
+      `🔔 <b>تغيّر في جدولك${tn}</b>\n\n${body}\n\n` +
       `التغيير من نظام الجامعة · راجع جدولك في jadwalik.com`);
     if (r && r.ok) stat.notified++;
     await new Promise(x => setTimeout(x, 700));   /* تهدئة مثل إشعارات الشعب */
@@ -8265,17 +8306,21 @@ async function syncSchedules(term, courses, force) {
      المزامنة تربط بالـCRN، فلو انطلقت لترم غير النشط كتبت دكتور مادة
      على مادة أخرى وأرسلت «تغيّر في جدولك» عن شيء ما تغيّر.
      البحث يبقى حراً في كل الترمات — التصحيح والإشعارات وحدها محصورة. */
-  if (String(term).trim() !== activeTerm()) {
+  /* ترم المزامنة (schedSyncTerms): ترم التسجيل الجاي قرب تسجيله، وغير كذا ترم الدراسة — والرمز لازم يطابق (تحت) */
+  term = String(term).trim();
+  if (!schedSyncTerms().includes(term)) {
     SCHED_SYNC.skippedTerms = (SCHED_SYNC.skippedTerms || 0) + 1;
     return null;
   }
-  if (SCHED_SYNC.running) return null;
-  if (!force && Date.now() - SCHED_SYNC.at < SCHED_SYNC_GAP) return null;
+  if (SCHED_SYNC.runningBy[term]) return null;
+  if (!force && Date.now() - (SCHED_SYNC.atBy[term] || 0) < SCHED_SYNC_GAP) return null;
+  SCHED_SYNC.runningBy[term] = true;
+  SCHED_SYNC.atBy[term] = Date.now();
   SCHED_SYNC.running = true;
   SCHED_SYNC.at = Date.now();
 
   const stat = { at: Date.now(), term, rows: 0, changed: 0, updated: 0,
-                 missing: 0, error: null, ms: 0 };
+                 missing: 0, retagged: 0, error: null, ms: 0 };
   const t0 = Date.now();
   try {
     /* ═══ قاطع الدائرة ═══
@@ -8298,6 +8343,15 @@ async function syncSchedules(term, courses, force) {
       return stat;
     }
 
+    /* ترم التسجيل الجاي بلا ذروة وقائمته صغيرة (جدوله ينزل على دفعات، والصيفي صغير أصلاً): ما عندنا مرجع نحكم به —
+       ما نكتب ولا ننذر. الإنذار لترم الدراسة كما كان (المزامنة صارت تنتقل للترم الجاي — schedSyncTerms) */
+    if (!peak && feedN < FEED_FLOOR && term !== String(activeTerm())) {
+      stat.feedN = feedN;
+      stat.error = `قائمة ${payTermName(term)} صغيرة (${feedN} مادة) ولا مرجع لها بعد — ما كتبنا شي`;
+      return stat;
+    }
+    /* الإنذار لكل ترم بمفتاحه: سلامة قائمة الخريف ما تحل إنذار الربيع (مفتاح ترم الدراسة كما كان) */
+    const feedKey = term === String(activeTerm()) ? 'feed' : 'feed:' + term;
     const tooSmall = feedN < FEED_FLOOR || (peak > 0 && feedN < peak * FEED_MIN_RATIO);
     if (tooSmall) {
       stat.error = `تغذية مشبوهة: ${feedN} مادة` +
@@ -8305,7 +8359,7 @@ async function syncSchedules(term, courses, force) {
                    ' — أُلغيت المزامنة';
       stat.feedRejected = feedN;
       console.log('syncSchedules: ' + stat.error);
-      alert('feed', 'تغذية الجامعة ناقصة — أوقفنا المزامنة',
+      alert(feedKey, 'تغذية الجامعة ناقصة — أوقفنا المزامنة',
         `وصلتنا ${feedN} مادة فقط للترم ${term}` +
         (peak ? `، والذروة المسجّلة ${peak}.` : '، ولا ذروة مسجّلة بعد.') +
         `\n\nما كتبنا شيئاً على جداول الطلاب. المزامنة بتحاول تلقائياً في الدورة الجاية.`);
@@ -8313,7 +8367,7 @@ async function syncSchedules(term, courses, force) {
     }
     if (feedN > peak) FEED_PEAK.set(term, feedN);
     stat.feedN = feedN; stat.feedPeak = FEED_PEAK.get(term);
-    if (peak && feedN >= peak * FEED_MIN_RATIO) resolve('feed', 'تغذية الجامعة');
+    if (peak && feedN >= peak * FEED_MIN_RATIO) resolve(feedKey, 'تغذية الجامعة');
 
     /* المادة قد تجي بجلستين بنفس الـCRN (محاضرة + معمل) وأيام مختلفة.
        لو للـCRN جلسة وحدة نطابق بالـCRN وحده — فنمسك حتى تغيّر اليوم.
@@ -8333,13 +8387,38 @@ async function syncSchedules(term, courses, force) {
       for (const c of list)
         live.set(crn + '#' + sessionKey(c.courseDate, c.courseTiming), c);
     }
+    /* الرمز لازم يطابق: CRN في القائمة لمادة ثانية = مو الشعبة اللي حطّها (رقم يتكرر بين الترمات، أو صف انحفظ بترم
+       غلط) — ما نكتب عليه مادة غيرها. صف بلا رمز (قديم) بالـCRN وحده كما كان */
+    const codeOk = (r, c) => !r.course_code || !c.courseCode || schedCode(r.course_code) === schedCode(c.courseCode);
     const lookup = r => {
       const crn = String(r.crn || '').trim();
       const list = byCrn.get(crn);
       if (!list) return null;                      /* شعبة مو موجودة أصلاً */
+      if (!list.some(c => codeOk(r, c))) return null;   /* رقمها هالترم لمادة ثانية */
       if (list.length === 1) return list[0];
       return live.get(crn + '#' + sessionKey(r.course_date, r.course_timing)) || 'skip';
     };
+    /* صف انحفظ بترم غلط (الصفحة تكتب ترم الصف من قائمة البحث وقت الحفظ — ٢٩ صف خريف بوسم الربيع في الإنتاج):
+       رقمه ورمزه في قائمة الترم الثاني (الدراسة أو التسجيل الجاي) وحده ⇒ يرجع لترمه بدل «مفقودة» (المساعد كان يقول
+       عنها «اختفت»). ترمه يتابعه لو صار ترم المزامنة، والمساعد وتنبيه النهائيات يقرونه بترمه الصح */
+    const others = schedKnownTerms().filter(t => t !== term).map(t => {
+      const list = schedTermList(t);
+      if (!list) return null;
+      const m = new Map();
+      list.forEach(c => {
+        const k = String(c.crn || '').trim();
+        if (!m.has(k)) m.set(k, new Set());
+        m.get(k).add(schedCode(c.courseCode));
+      });
+      return { t, m };
+    }).filter(Boolean);
+    const homeOf = r => {
+      const crn = String(r.crn || '').trim(), code = schedCode(r.course_code);
+      if (!code || !/^\d{1,10}$/.test(crn) || !/^[A-Za-z0-9 ]{2,15}$/.test(String(r.course_code))) return null;
+      const hits = others.filter(o => o.m.has(crn) && o.m.get(crn).has(code));
+      return hits.length === 1 ? hits[0].t : null;
+    };
+    const retag = new Map();                       /* crn|رمز → {crn, code, to} */
 
     const rows = await sbAll('user_schedule', {
       query: `?term=eq.${encodeURIComponent(term)}` +
@@ -8372,6 +8451,11 @@ async function syncSchedules(term, courses, force) {
       const c = lookup(r);
       if (c === 'skip') { stat.skipped = (stat.skipped || 0) + 1; continue; }
       if (!c) {                                    /* شعبة انحذفت من الجامعة — ما نلمسها */
+        const home = homeOf(r);
+        if (home) {                                /* صف ترم ثاني — يرجع لترمه (تحت) */
+          retag.set(crn + '|' + r.course_code, { crn, code: String(r.course_code), to: home });
+          continue;
+        }
         stat.missing++;
         if (!missingList.some(m => m.crn === crn))
           missingList.push({ crn, code: r.course_code || '', title: r.course_title || '' });
@@ -8407,6 +8491,8 @@ async function syncSchedules(term, courses, force) {
     /* نعلّم الشعبة المفقودة أول مرة فقط (missing_since فاضي)،
        ونمسح العلامة عن أي شعبة رجعت — كتابتان محدودتان لا أكثر. */
     const enc = encodeURIComponent;
+    /* رقم فيه صف «مفقود» (رمز ثاني) وصف موجود: العلامة بالرقم — فما نعلّمه (الأحوط: لا «اختفت» كاذبة) */
+    for (const k of presentCrns) missingCrns.delete(k);
     /* أرقام فقط — الصفوف يكتبها الطالب، فقيمة مصنوعة تكسر الفلتر */
     const missingSafe = numList(missingCrns);
     const presentSafe = numList(presentCrns);
@@ -8428,6 +8514,15 @@ async function syncSchedules(term, courses, force) {
         body: { missing_since: null },
         prefer: 'return=minimal'
       }).catch(() => {});
+    }
+    /* صفوف ترم ثاني رجعت لترمها — الصف نفسه (ترمه ورقمه ورمزه)، والعلامة تنشال. ترمه يتابعها من الجولة الجاية */
+    for (const x of retag.values()) {
+      const got = await sb('PATCH', 'user_schedule', {
+        query: `?term=eq.${enc(term)}&crn=eq.${enc(x.crn)}&course_code=eq.${enc(x.code)}`,
+        body: { term: x.to, missing_since: null },
+        prefer: 'return=representation'
+      }).catch(() => null);
+      if (Array.isArray(got)) stat.retagged += got.length;
     }
 
     /* ═══ طابور التأكيد ═══
@@ -8479,6 +8574,7 @@ async function syncSchedules(term, courses, force) {
       if (affected > cap && !approved) {
         stormAbort = affected;
         stat.stormAbort = affected;
+        SCHED_SYNC.stormTerm = term;           /* «وافق وأرسل» يعيد جولة هالترم — لا آخر ترم اشتغل */
         console.log(`syncSchedules: ${affected} طالباً متأثراً — تجاوز ${cap}، أُلغي التأكيد`);
         alert('notify-storm', '⛔️ عاصفة تغييرات — أوقفنا كل شيء',
           `دورة واحدة كانت بتغيّر جداول ${affected} طالباً من ${byUser.size}، ` +
@@ -8610,8 +8706,12 @@ async function syncSchedules(term, courses, force) {
     stat.error = e.message;
   } finally {
     stat.ms = Date.now() - t0;
-    SCHED_SYNC.running = false;
+    SCHED_SYNC.runningBy[term] = false;
+    SCHED_SYNC.running = Object.values(SCHED_SYNC.runningBy).some(Boolean);
     SCHED_SYNC.last = stat;
+    /* ملخّص لكل ترم — اللوحة تعرض الترمين (آخر جولة وحدها تتقلّب بينهما) */
+    SCHED_SYNC.lastBy[term] = { at: stat.at, term, rows: stat.rows, updated: stat.updated, missing: stat.missing,
+      retagged: stat.retagged || 0, error: stat.error || null, feedN: stat.feedN || null, feedPeak: stat.feedPeak || null };
     SCHED_SYNC.runs++;
     /* نحتفظ بآخر جولة صحّحت شيئاً — الجولات الفاضية تطمس المفيد */
     if (stat.updated > 0) {
@@ -13534,7 +13634,8 @@ const server = http.createServer(async (req, res) => {
         console.log(`approve-storm: وافق المشرف على ${STORM_OK.affected} — ` +
                     `صالحة ${Math.round(STORM_OK_WINDOW / 60000)} دقيقة`);
         /* نشغّلها فوراً بدل ما ننتظر الدورة — الموافقة تعني «الآن» */
-        const term = String((SCHED_SYNC.last && SCHED_SYNC.last.term) || '202710');
+        /* ترم الجولة اللي وقفتها العاصفة (المزامنة لترمين) — كان آخر ترم اشتغل، وبلاه 202710 مكتوب ثابت */
+        const term = String(SCHED_SYNC.stormTerm || (SCHED_SYNC.last && SCHED_SYNC.last.term) || activeTerm());
         const r = await getCourses(term, 'ALL', 'ALL', true).catch(() => null);
         const stat = r ? await syncSchedules(term, r.courses, true) : null;
         return send(200, { ok: true, stat, windowMin: Math.round(STORM_OK_WINDOW / 60000) });
@@ -13543,12 +13644,24 @@ const server = http.createServer(async (req, res) => {
       if (act === 'sync-schedules') {
         if (req.method === 'POST') {
           const b = await readBody(req);
-          const term = String(b.term || '202710').trim();
-          const r = await getCourses(term, 'ALL', 'ALL');
-          const stat = await syncSchedules(term, r.courses, true);
-          return send(200, { ok: true, stat });
+          /* ترم المزامنة (schedSyncTerms) — كان 202710 مكتوب ثابت */
+          const terms = b.term ? [String(b.term).trim()] : schedSyncTerms();
+          const stats = {};
+          for (const t of terms) {
+            try {
+              const r = await getCourses(t, 'ALL', 'ALL');
+              stats[t] = await syncSchedules(t, r.courses, true);
+            } catch (e) { stats[t] = { term: t, rows: 0, updated: 0, error: e.message } }
+          }
+          /* stat: المجموع — رسالة اللوحة («فُحص … · صُحّح …») كما كانت */
+          const all = Object.values(stats).filter(Boolean);
+          const bad = all.find(s => s.error);
+          const stat = { rows: all.reduce((n, s) => n + (s.rows || 0), 0),
+            updated: all.reduce((n, s) => n + (s.updated || 0), 0),
+            error: bad ? payTermName(bad.term) + ': ' + bad.error : null };
+          return send(200, { ok: true, stat, stats });
         }
-        return send(200, { last: SCHED_SYNC.last });
+        return send(200, { last: SCHED_SYNC.last, lastBy: SCHED_SYNC.lastBy });
       }
 
       /* ═══ إنهاء موسم المراقبة ═══
