@@ -110,6 +110,8 @@ align-self:flex-end;border-start-end-radius:4px}
 padding:13px;margin-bottom:9px;border-inline-start:3px solid var(--accent)}
 .fb-item.bug{border-inline-start-color:var(--close)}
 .fb-item.idea{border-inline-start-color:var(--open)}
+/* بلاغ «غلط في الخطة» من «خطتي» (category 'plan') */
+.fb-item.plan{border-inline-start-color:var(--warn)}
 .fb-msg{font-size:13px;line-height:1.75;color:var(--text);white-space:pre-wrap;word-break:break-word}
 .fb-meta{display:flex;flex-wrap:wrap;gap:10px;margin-top:9px;font-size:10.5px;color:var(--text3)}
 .fb-meta b{color:var(--text2);font-family:var(--mono);font-weight:500}
@@ -1954,8 +1956,8 @@ async function delRev(key,instructor){
 }
 
 /* ══════════ آراء الطلاب ══════════ */
-const FB_ICON={idea:'💡',bug:'🐞',other:'💬'};
-const FB_NAME={idea:'اقتراح',bug:'مشكلة',other:'ملاحظة'};
+const FB_ICON={idea:'💡',bug:'🐞',other:'💬',plan:'📚'};
+const FB_NAME={idea:'اقتراح',bug:'مشكلة',other:'ملاحظة',plan:'غلط في الخطة'};
 
 /* ══════════ الرسائل الصادرة ══════════ */
 function msgWhen(ms){

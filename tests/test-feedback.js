@@ -226,6 +226,30 @@ const msg = (s, extra) => Object.assign({ text: 'ملاحظة رقم ' + s, cate
     ok(/@u5tg/.test(a), 'ومعرّفه من ملفه');
   }
 
+  /* ═══ ٦) بلاغ «غلط في الخطة» من «خطتي» — نوعه 'plan' (طلب محمد، ١ ديسمبر ٢٠٢٦) ═══
+     كان كل بلاغ خطة يوصلك «🐞 مشكلة جديدة» بين مشاكل الموقع (أو «💬 ملاحظة» من نوع ما نعرفه).
+     صار له عنوانه، والنوع ينحفظ في الملاحظات والتذكرة — واللوحة تفرزه. */
+  {
+    const fBefore = DB.feedback.length, tBefore = DB.tickets.length;
+    const text = 'غلط في الخطة (CHEN + تحضيري من المتقدم) — الخطة القديمة\n' +
+      'المادة: CHEN 2311 · Principles of Chemical Engineering\n' +
+      'عندنا: السنة الثانية — الترم الأول · الساعات: 3 · المتطلب: PHYS 1421 + MATH 1422\n' +
+      'الغلط: 🔗 المتطلب غلط\nالصح: CHEM 1421 مو PHYS 1421';
+    const r = await send({ text, category: 'plan', major: 'CHEN', lang: 'ar' }, { tok: tokOf('u4'), ip: '10.0.0.8' });
+    eq(r.code, 200, 'بلاغ الخطة ينقبل');
+    eq((DB.feedback.slice(fBefore)[0] || {}).category, 'plan', '**وينحفظ بنوع «plan»** — كان يصير «other»');
+    eq((DB.tickets.slice(tBefore)[0] || {}).category, 'plan', 'والتذكرة كذلك');
+    const a = lastAdmin();
+    ok(/📚 <b>غلط في الخطة<\/b>/.test(a), '**ورسالتك عنوانها «📚 غلط في الخطة»** — ' + a.slice(0, 90));
+    ok(a.includes('<blockquote>غلط في الخطة (CHEN + تحضيري من المتقدم)') && a.includes('PHYS 1421 + MATH 1422'),
+       'وفيها البلاغ كامل بسطوره');
+    ok(/🎓 CHEN/.test(a), 'والتخصص');
+    /* والقائمة باقية قائمة: نوع ما نعرفه = ملاحظة */
+    const r2 = await send({ text: 'نوع مخترع', category: 'hack', lang: 'ar' }, { tok: tokOf('u4'), ip: '10.0.0.8' });
+    eq(r2.code, 200, 'نوع ما نعرفه ينقبل');
+    eq((DB.feedback[DB.feedback.length - 1] || {}).category, 'other', 'ويصير «other» كما كان');
+  }
+
   console.log = realLog;
   out.forEach(l => console.log(l));
   console.log(`\n${pass} نجحت · ${fail} فشلت`);

@@ -14337,7 +14337,8 @@ const server = http.createServer(async (req, res) => {
     const entry = {
       at: now,
       text,
-      category: ['idea', 'bug', 'other'].includes(b.category) ? b.category : 'other',
+      /* 'plan' = بلاغ «غلط في الخطة» من لوحه في «خطتي» (reportPlan — ١ ديسمبر ٢٠٢٦) */
+      category: ['idea', 'bug', 'other', 'plan'].includes(b.category) ? b.category : 'other',
       /* المسجّل: إيميله واسمه من جلسته. الزائر: يكتبهما بنفسه — فهما
          وسيلة تواصل ما تثبت شي، ونعلّمهما «غير موثّق» في رسالتك */
       email: user ? (user.email || null) : (String(b.email || '').slice(0, 120) || null),
@@ -14402,8 +14403,8 @@ const server = http.createServer(async (req, res) => {
 
     /* إشعار فوري لك على تيليغرام */
     if (ADMIN_CHAT_ID) {
-      const icon = { idea: '💡', bug: '🐞', other: '💬' }[entry.category] || '💬';
-      const label = { idea: 'اقتراح جديد', bug: 'مشكلة جديدة', other: 'ملاحظة جديدة' }[entry.category] || 'ملاحظة جديدة';
+      const icon = { idea: '💡', bug: '🐞', other: '💬', plan: '📚' }[entry.category] || '💬';
+      const label = { idea: 'اقتراح جديد', bug: 'مشكلة جديدة', other: 'ملاحظة جديدة', plan: 'غلط في الخطة' }[entry.category] || 'ملاحظة جديدة';
       const esc = x => String(x || '')
         .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
       const who = entry.name || entry.email || 'زائر غير مسجّل';
