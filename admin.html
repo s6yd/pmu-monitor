@@ -2135,7 +2135,7 @@ async function approveStorm(){
 }
 
 async function runSchedSync(){
-  if(!confirm('تشغيل تحديث جداول الطلاب الآن؟ بيسحب قائمة الترم القادم ويصحّح الجداول المحفوظة.'))return;
+  if(!confirm('تشغيل تحديث جداول الطلاب الآن؟ بيسحب قائمة ترم المزامنة ويصحّح الجداول المحفوظة.'))return;
   try{
     toast('جاري التحديث...','ok');
     const r=await api('sync-schedules',{body:{}});
@@ -2964,7 +2964,7 @@ function renderSys(){
       return m<1?'الآن':m<60?`قبل ${m} د`:`قبل ${Math.round(m/60)} س`;};
     return `<div class="sec-title">تحديث جداول الطلاب</div>
   <div class="gauge">
-    <div class="kv"><span>آخر جولة</span>
+    <div class="kv"><span>آخر جولة${L&&L.term&&S.termNames&&S.termNames[L.term]?` · ${esc(S.termNames[L.term])}`:''}</span>
       <b class="${L?(L.error?'bad':'good'):''}">${L?ago(L.at):'ما اشتغلت بعد'}</b></div>
     ${L?`<div class="kv"><span>صفوف مفحوصة</span><b>${L.rows}</b></div>
     <div class="kv"><span>مواد صُحّحت</span>
@@ -2981,13 +2981,16 @@ function renderSys(){
     ${S.crnRejected?`<div class="kv"><span>CRN مرفوض (شكل غير رقمي)</span>
       <b class="warn">${S.crnRejected}</b></div>`:''}
     <div class="kv"><span>ترم المزامنة</span>
-      <b>${esc(S.activeTerm||'—')}${S.skippedTerms?` · تُجوهل ${S.skippedTerms} نداء لترم آخر`:''}</b></div>
+      <b>${esc((S.terms&&S.terms.length?S.terms:[S.activeTerm]).filter(Boolean)
+        .map(t=>((S.termNames&&S.termNames[t])||t)+(S.activeTerm&&t!==S.activeTerm?' · ترم التسجيل الجاي':''))
+        .join(' · ')||'—')}${S.skippedTerms?` · تُجوهل ${S.skippedTerms} نداء لترم آخر`:''}</b></div>
+    ${L&&L.retagged?`<div class="kv"><span>صفوف رجعت لترمها</span><b class="warn">${L.retagged}</b></div>`:''}
     <div class="kv"><span>إجمالي التصحيحات</span><b>${S.totalUpdated}</b></div>
     ${C?`<div class="kv"><span>آخر تصحيح فعلي</span>
       <b class="warn">${C.updated} مادة · ${ago(C.at)}</b></div>`:''}
-    <div class="gauge-sub">تشتغل تلقائياً كل ما تتحدث قائمة ALL/ALL،
-      بحد أدنى ${S.gapMin} دقيقة بين الجولتين. تصحّح الدكتور والقاعة والوقت
-      في جداول الطلاب المحفوظة بمطابقة الـ CRN.</div>
+    <div class="gauge-sub">تتابع ترماً واحداً: ترم التسجيل الجاي من أسبوع قبل أول فترة تسجيل له، وغير كذا ترم الدراسة.
+      تشتغل تلقائياً كل ما تتحدث قائمة ALL/ALL، بحد أدنى ${S.gapMin} دقيقة بين الجولتين. تصحّح الدكتور والقاعة والوقت
+      في جداول الطلاب المحفوظة بمطابقة الـ CRN ورمز المادة، وصف انحفظ بترم غلط يرجع لترمه.</div>
     <button class="mini" style="margin-top:10px" onclick="runSchedSync()">🔄 شغّلها الآن</button>
   </div>
 
