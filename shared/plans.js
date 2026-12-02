@@ -1634,7 +1634,7 @@ sections:[
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
  {t:'اسأل بدل ما تدوّر',isNew:1,d:'اضغط <b>؟</b> فوق جنب ⚙️ أو الشريط أعلى صفحة <b>اليوم</b>، أو اكتب <b dir="ltr">/ai</b> في بوت تيليغرام — واسأله بكلامك: «وش عندي بكرة؟» · «متى أتخرج؟» · «ابن لي جدول بدون خميس» · «فيه قاعة فاضية الحين؟».'},
  {t:'يجهّز وأنت تأكّد',isNew:1,d:'يقدر يجهّز لك غياب أو موعد أو تذكير أو شعبة لجدولك أو مراقبة — وما ينحفظ شي إلا لما تضغط <b>تأكيد</b>.'},
- {t:'أرسل له ملفاً أو صورة',isNew:1,d:'في لوح Jadwalik AI اضغط <b>📎</b> وأرفق جدولك من بانر أو كشف Degree Works أو ملف خطة أو أي صورة — يقرأه ويقترح: يضيف الشعب لجدولك، أو يحفظ درجاتك في <b>📋 خطتي</b>، أو يرسل الخطة لفريقنا. وما ينضاف شي إلا بتأكيدك.'},
+ {t:'أرسل له ملفاً أو صورة',isNew:1,d:'في لوح Jadwalik AI اضغط <b>📎</b> وأرفق جدولك من بانر أو كشف Degree Works أو ملف خطة أو أي صورة — يقرأه ويقترح: يضيف الشعب لجدولك، أو يحفظ درجاتك في <b>📋 خطتي</b>، أو يرسل الخطة لفريقنا. وما ينضاف شي إلا بتأكيدك. وفي بوت تيليغرام أرسلها في المحادثة صورة أو PDF واضغط <b>✨ اقرأها</b>.'},
  {t:'وش يعرف عنك',isNew:1,d:'الأسئلة العامة (الشعب، الدكاترة، القاعات، التقويم، النهائيات) متاحة للكل. والأسئلة عن جدولك وغيابك وخطتك تحتاج <b>اشتراك الترم</b> بعد الفترة المجانية، وبياناتك عنده هي اللي أدخلتها أنت في الموقع. وإجاباته <b>إرشادية</b> — المرجع الرسمي الجامعة.'}]},
 
 {ic:'☀️',name:'يومك',isNew:1,items:[
@@ -1652,7 +1652,7 @@ sections:[
  {t:'ثلاثة جداول تجرّب فيها',d:'<b>جدول 1 · 2 · 3</b> — جرّب توزيعات مختلفة قبل ما تقرر، وبدّل بينها بضغطة.'},
  {t:'التعارض ينبّهك',d:'لو أضفت شعبة تتعارض مع مادة عندك، الموقع يقول لك قبل ما تسجّل — لا بعدها.'},
  {t:'الشبكة واضغط أي مادة',isNew:1,d:'حوّل لـ<b>شبكة</b> تشوف أسبوعك كجدول ملوّن، كل مادة بلونها، بثلاثة أحجام. اضغط أي مادة تطلع لك بطاقتها من تحت: الاسم والقاعة والدكتور كاملة، ومواعيدها وغيابك فيها.'},
- {t:'اطبع جدولك',d:'<b>🖨️ اطبع</b> يطلع ورقة واحدة منظّمة — شبكة أسبوعية ملوّنة تبيّن فراغاتك، ومعها اختباراتك النهائية.'},
+ {t:'اطبع جدولك',d:'<b>🖨️ اطبع</b> يطلع ورقة واحدة منظّمة — شبكة أسبوعية ملوّنة تبيّن فراغاتك، ومعها اختباراتك النهائية. ومن التطبيق المثبّت على الآيفون (الطباعة ما تفتح فيه) يطلع جدولك صورة: <b>📤 شارك أو اطبع</b> واختر «طباعة» من القائمة، أو احفظها.'},
  {t:'اختباراتك النهائية',d:'اضغط <b>اعرض</b> تحت «اختباراتك النهائية» — موعد وقاعة كل اختبار، وتنبيه لو صار اختبارين بنفس الوقت.'},
  {t:'انشر اختباراتك لقروبك',isNew:1,d:'تحت «اختباراتك النهائية» اضغط <b>📤 شارك جدول اختباراتك</b>: صورة مرتبة فيها أيام اختباراتك وأوقاتها وقاعاتها — بدون اسمك. شاركها لقروبك أو احفظها أو اطبعها، أو انسخها نص.'},
  {t:'مواعيد تهمك',d:'أقرب المواعيد بعدّاد أيام: التسجيل، بداية الدراسة، <b>آخر يوم انسحاب</b>، <b>أقساط الرسوم</b> (وغرامة التأخير)، والاختبارات. القريبة تتلوّن تنبيهاً، ومرّر القائمة تشوف اللي فاتت والجاية كلها.'}]},
@@ -1694,7 +1694,7 @@ sections:[
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
  {t:'Ask instead of searching',isNew:1,d:'Tap <b>?</b> at the top next to ⚙️ or the bar at the top of <b>Today</b>, or type <b>/ai</b> in the Telegram bot — and ask in your own words: “What do I have tomorrow?” · “When do I graduate?” · “Build me a schedule with no Thursday” · “Any free room now?”.'},
  {t:'It prepares, you confirm',isNew:1,d:'It can prepare an absence, a deadline, a reminder, a section for your schedule or a watch — nothing is saved until you tap <b>Confirm</b>.'},
- {t:'Send it a file or photo',isNew:1,d:'In the Jadwalik AI sheet tap <b>📎</b> and attach your Banner schedule, Degree Works audit, a plan file or any photo — it reads it and suggests: adding the sections to your schedule, saving your grades to <b>📋 My Plan</b>, or sending the plan to our team. Nothing is saved until you confirm.'},
+ {t:'Send it a file or photo',isNew:1,d:'In the Jadwalik AI sheet tap <b>📎</b> and attach your Banner schedule, Degree Works audit, a plan file or any photo — it reads it and suggests: adding the sections to your schedule, saving your grades to <b>📋 My Plan</b>, or sending the plan to our team. Nothing is saved until you confirm. In the Telegram bot, send it in the chat as a photo or PDF and tap <b>✨ اقرأها</b>.'},
  {t:'What it knows about you',isNew:1,d:'General questions (sections, instructors, rooms, the calendar, finals) are open to everyone. Questions about your schedule, absences and plan need the <b>term subscription</b> after the free period, and what it knows about you is what you entered on the site. Its answers are <b>guidance</b> — the university is the official reference.'}]},
 
 {ic:'☀️',name:'Your day',isNew:1,items:[
@@ -1712,7 +1712,7 @@ sections:[
  {t:'Three schedules to try',d:'<b>Schedule 1 · 2 · 3</b> — try different arrangements before you commit, and switch with one tap.'},
  {t:'Clashes warn you',d:'If a section you add clashes with a course you already have, you are told before you register — not after.'},
  {t:'Grid view, and tap any course',isNew:1,d:'Switch to <b>Grid</b> to see your week as a color-coded timetable, each course in its own color, in three sizes. Tap any course and its card slides up: full name, room and instructor, plus its dates and your absences.'},
- {t:'Print your schedule',d:'<b>🖨️ Print</b> gives you one clean page — a colour-coded weekly grid showing your gaps, with your final exams underneath.'},
+ {t:'Print your schedule',d:'<b>🖨️ Print</b> gives you one clean page — a colour-coded weekly grid showing your gaps, with your final exams underneath. In the iPhone home-screen app (where printing can’t open) you get your schedule as an image: <b>📤 Share or print</b>, then choose Print — or save it.'},
  {t:'Your final exams',d:'Tap <b>Show</b> under “Your final exams” — the date and room for every exam, and a warning if two collide.'},
  {t:'Share your exams with your group',isNew:1,d:'Under “Your final exams” tap <b>📤 Share your exam schedule</b>: a clean image with your exam days, times and rooms — without your name. Share it to your group, save it, print it, or copy it as text.'},
  {t:'Dates that matter',d:'Upcoming dates with a countdown: registration, first day of class, <b>the withdrawal deadline</b>, <b>tuition installments</b> (and the late fee), and finals. Near dates turn amber; scroll the list to see all past and upcoming dates.'}]},
@@ -2631,6 +2631,96 @@ function electiveFill(ctx,rows,pinned){
   return res;
 }
 
+/* ═══ مراجعة الدرجات قبل الحفظ — للصفحة (giReview) والبوت (الدفعة ج) نفس الحسبة ═══
+   لكل مادة من الكشف: من خطته (جديدة · نفس درجتها «موجودة» · درجة غيرها) · تعبّي خانة اختياري (electiveFill) · اختياري
+   تقني زيادة على خاناته (برمزه — يدخل المعدل) · أو برّا خطته. pick = تنضاف لو ضغط «أضف» — والتخمين بلا اختيار.
+   النصوص للطالب من الصفحة والبوت: هنا معرّفات وأرقام بس. */
+function gradesReview(ctx,rows,pinned){
+  const list=Array.isArray(rows)?rows:[];
+  const fill=electiveFill(ctx,list,pinned);
+  return list.map((x,k)=>{
+    const code=String((x&&x.code)||''), grade=String((x&&x.grade)||'');
+    const pc=findPlanCourse(ctx,code), f=!pc&&fill[k];
+    if(f&&f.slot){
+      const done=ctx.completed.includes(f.slot), had=ctx.grades[f.slot]||'', same=done&&had===grade;
+      return {code,grade,name:'',inPlan:true,tech:false,slot:f.slot,slotName:(findPlanCourse(ctx,f.slot)||{}).n||f.slot,
+        el:f.kind,done,had,same,pick:f.kind!=='guess'&&!same,over:''};
+    }
+    /* الاختياري التقني بالرمز (tech) يدخل المعدل مثل «خطتي» (calcGPA) — هنا لما خاناته كلها راحت لغيره */
+    const tech=!pc&&!!(ctx.tech&&ctx.tech[code]);
+    const inPlan=!!(pc||tech), done=ctx.completed.includes(code), had=ctx.grades[code]||'', same=done&&had===grade;
+    const over=f&&f.over?((findPlanCourse(ctx,f.over)||{}).n||f.over):'';
+    return {code,grade,name:pc?pc.n:'',inPlan,tech,slot:'',slotName:'',el:'',done,had,same,pick:inPlan&&!same,over};
+  });
+}
+/* «أضف»: المختارة من gradesReview على المنجز والدرجات — نسخة جديدة، ما تلمس الأصل.
+   الخانة تاخذ درجة مادتها، والتقني المحفوظ برمزه من استيراد قبل ينتقل لخانته (وإلا انحسب في المعدل مرتين) */
+function gradesApply(completed,grades,picks){
+  const c=(Array.isArray(completed)?completed:[]).slice(), g=Object.assign({},grades||{});
+  (Array.isArray(picks)?picks:[]).forEach(x=>{
+    if(!x||!x.code)return;
+    if(x.slot){
+      if(!c.includes(x.slot))c.push(x.slot);
+      g[x.slot]=x.grade;
+      const k=c.indexOf(x.code);
+      if(k>-1){ c.splice(k,1); delete g[x.code] }
+      return;
+    }
+    if(!c.includes(x.code))c.push(x.code);
+    g[x.code]=x.grade;
+  });
+  return {completed:c,grades:g};
+}
+
+/* ═══ «الخطة الجديدة» من ملف اعتمده محمد — الدفعة د (قرار محمد، ٢ ديسمبر ٢٠٢٦: «نسخة جديدة اختيارية») ═══
+   ملف خطة رفعه طالب واعتمده محمد (✅ على تيليغرام) يصير «الخطة الجديدة» للتخصص **بلا نشر كود**: الحالية تصير «القديمة»
+   وتبقى الافتراضية (مثل الكيميكال)، والطالب اللي على الجديدة يختارها من بطاقة النسخة، ومحمد يخليها الافتراضية أو يشيلها
+   من اللوحة. السيرفر يحفظ القائمة في app_state ويلحقها بـ/plans.js، وpublishApply نفسها تطبّقها في الصفحة والسيرفر.
+   - تخصص له نسختان في الكود (الميكانيكال والكيميكال) ما ينطبق عليه: النسخة الثالثة ما لها مكان في بطاقة النسخة.
+   - كل نداء يرجّع اللي قبله أول ثم يطبّق القائمة كاملة — فالشيل وتبديل الافتراضي بنفس الدالة.
+   - الشكل يُفحص قبل ما يلمس PLANS (publishOk): خطة ناقصة تكسر «خطتي» لطلاب التخصص كلهم. وخانات الاختياري برموز
+     «N» (ACCT N1 …) غير رموز القديمة (ACCT E1): نفس الرمز بمعنى ثاني ينقل علامته للنسخة الثانية غلط. */
+const PUB_IDS=['F1','F2','S1','S2','J1','J2','R1','R2','T1','T2','SU'];
+const PUBLISHED={};           /* تخصص → خطته الأصلية (اللي في الكود) — للرجوع */
+/* اسم المادة في الخطة المنشورة نص من ملف رفعه طالب وقرأه النموذج — و«خطتي» ترسم الأسماء HTML (خطط الكود مضمونة):
+   حروف أسماء خططنا وحدها (السيرفر ينظّف بها، وpublishOk ترفض غيرها — فما يوصل الصفحة وسم ولا رمز) */
+const PUB_NAME_BAD=/[^A-Za-z0-9 &:\/.,()'+—-]+/g;
+function pubName(s){ return String(s==null?'':s).replace(PUB_NAME_BAD,' ').replace(/\s+/g,' ').trim().slice(0,90) }
+function publishOk(plan,major){
+  if(!/^[A-Z]{4}$/.test(String(major)))return false;
+  if(!plan||typeof plan!=='object'||!Array.isArray(plan.sems)||!plan.sems.length)return false;
+  if(!(Number(plan.total)>0)||typeof plan.name!=='string'||typeof plan.ar!=='string')return false;
+  const ids=new Set(), codes=new Set(), elRe=new RegExp('^'+major+' N\\d{1,2}$');
+  for(const s of plan.sems){
+    if(!s||!PUB_IDS.includes(s.id)||ids.has(s.id)||(s.label!==undefined&&typeof s.label!=='string')||!Array.isArray(s.courses)||!s.courses.length)return false;
+    ids.add(s.id);
+    for(const c of s.courses){
+      if(!c||typeof c.c!=='string'||typeof c.n!=='string'||!c.n||pubName(c.n)!==c.n||!Number.isInteger(c.h)||c.h<0||c.h>12||!Array.isArray(c.p))return false;
+      if(!(c.el?elRe.test(c.c):/^[A-Z]{2,5} \d{4}$/.test(c.c))||codes.has(c.c))return false;
+      codes.add(c.c);
+    }
+  }
+  /* متطلب لمادة ما لها وجود في الخطة يقفلها للأبد (test-plans) */
+  return plan.sems.every(s=>s.courses.every(c=>c.p.every(p=>typeof p==='string'&&codes.has(p)&&p!==c.c)));
+}
+function publishApply(list){
+  Object.keys(PUBLISHED).forEach(m=>{
+    PLANS[m]=PUBLISHED[m]; delete PLANS[m+'_OLD']; delete PLAN_ALT[m];
+    const i=PLAN_OLD_DEFAULT.indexOf(m); if(i>-1)PLAN_OLD_DEFAULT.splice(i,1);
+    delete PUBLISHED[m];
+  });
+  const done=[];
+  (Array.isArray(list)?list:[]).forEach(e=>{
+    const m=e&&String(e.major||'');
+    if(!/^[A-Z]{4}$/.test(m)||!PLANS[m]||PLAN_ALT[m]||PUBLISHED[m]||!publishOk(e.plan,m))return;
+    PUBLISHED[m]=PLANS[m];
+    PLANS[m+'_OLD']=PLANS[m]; PLANS[m]=e.plan; PLAN_ALT[m]=m+'_OLD';
+    if(e.def!=='new')PLAN_OLD_DEFAULT.push(m);
+    done.push(m);
+  });
+  return done;
+}
+
 const LOGIC = {
   PREP_MATH, PREP_MATH_NAME, PREP_EXIT, PREP_GATE_LANG, PREP_GATE_MATH,
   PREP_LEVELS, PREP_MATH_1,
@@ -2645,7 +2735,8 @@ const LOGIC = {
   OFFER_MAJORS, NOT_OFFERED, OFFER_ONLY, LAST_OFFER, lastOffer, phasedOutIn,
   nextTermCode, offerKnown, notOfferedIn,
   skipAhead, nextOffered, offerWarn, withTaking, suggestNext,
-  electiveFill,
+  electiveFill, gradesReview, gradesApply,
+  publishOk, publishApply, pubName,
 };
 
 const DATA = Object.assign({ PLANS, PLAN_ALT, REG_CAL, GUIDE }, LOGIC);

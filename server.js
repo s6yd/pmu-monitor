@@ -2427,7 +2427,11 @@ function calAsset() {
 let PLANS_ASSET = null;
 function plansAsset() {
   if (!PLANS_ASSET) {
-    const raw = fs.readFileSync(path.join(__dirname, 'shared', 'plans.js'));
+    let raw = fs.readFileSync(path.join(__dirname, 'shared', 'plans.js'));
+    /* الخطط المنشورة من اللوحة (الدفعة د): نلحقها بالملف فالصفحة تطبّقها بنفس الدالة — وبلاها الملف بايت ببايت */
+    const pub = pubServed();
+    if (pub.length) raw = Buffer.concat([raw, Buffer.from(
+      '\n;(function(){try{PlanLogic.publishApply(' + JSON.stringify(pub) + ')}catch(e){}})();\n', 'utf8')]);
     PLANS_ASSET = {
       raw,
       gz: zlib.gzipSync(raw, { level: 9 }),
@@ -4619,6 +4623,11 @@ async function handleCallback(cq) {
   /* كلام حر: الطالب اختار المساعد ولا الفريق (aiTgAsk) */
   const ask = data.match(/^ask:(ai|team):(\d+)$/);
   if (ask) return aiTgPick(cq, ack, ask[1], ask[2]);
+  /* صورة أو ملف: «✨ اقرأها» ولا للفريق (tgfIn) — ثم «✅ أضفها» · «📩 أرسلها» · «✖️ لا» (الدفعة ج) */
+  const fil = data.match(/^fil:(ai|team):(\d+)$/);
+  if (fil) return tgfPick(cq, ack, fil[1], fil[2]);
+  const fia = data.match(/^fi([apx]):([0-9a-f]{8})$/);
+  if (fia) return tgfConfirm(cq, ack, fia[1], fia[2]);
   /* تقييم المساعد بعد «🚪 خروج» (aiTgRateAsk) — والسبب برقم التقييم */
   const ar = data.match(/^air:(up|down)$/);
   if (ar) return aiTgRatePress(cq, ack, ar[1]);
@@ -4743,7 +4752,7 @@ async function refreshTgUsername(chatId, from) {
    من الكلام الحر مباشرة (صورة · محادثة جارية · المساعد مو متاح)، أو من
    زر «📩 أرسلها لفريق جدولك» (aiTgPick). و`from` صاحب الرسالة كما يرسله
    تيليغرام. و`markup` لوحة ترافق التأكيد (شيل لوحة المساعد لو كان فيه). */
-async function tgToTeam(chatId, from, text, photo, markup) {
+async function tgToTeam(chatId, from, text, photo, markup, doc) {
   if (!ADMIN_CHAT_ID) return;
 
   /* حد بسيط: 6 رسائل لكل محادثة في الساعة */
@@ -4777,7 +4786,7 @@ async function tgToTeam(chatId, from, text, photo, markup) {
     telegram: from && from.username ? from.username : null,
     text, category: 'other'
   });
-  if (tk) await addTicketMessage(tk.id, 'student', text || '(صورة)', photo);
+  if (tk) await addTicketMessage(tk.id, 'student', text || (doc ? '(ملف)' : '(صورة)'), photo);
   else {
     FEEDBACK_MEM.unshift({ at: now, text, category: 'other', email: profEmail,
       name: who || null, major: profMajor, lang: 'ar',
@@ -4787,7 +4796,12 @@ async function tgToTeam(chatId, from, text, photo, markup) {
   }
 
   const tag = tk ? `🎫 تذكرة <b>#${tk.id}</b>\n` : '';
-  if (photo) {
+  if (doc) {
+    await tg('sendDocument', { chat_id: ADMIN_CHAT_ID, document: doc,
+      caption: `${tag}💬 <b>ملف من طالب</b>\n${text ? '\n' + text.replace(/[<>]/g,'') + '\n' : ''}` +
+               `👤 ${(who || 'غير معروف').replace(/[<>]/g,'')}\n\n#u${chatId}`,
+      parse_mode: 'HTML' });
+  } else if (photo) {
     await tg('sendPhoto', { chat_id: ADMIN_CHAT_ID, photo,
       caption: `${tag}💬 <b>صورة من طالب</b>\n${text ? '\n' + text.replace(/[<>]/g,'') + '\n' : ''}` +
                `👤 ${(who || 'غير معروف').replace(/[<>]/g,'')}\n\n#u${chatId}`,
@@ -4827,9 +4841,10 @@ async function handleTelegramUpdate(update) {
   if (update.callback_query) return handleCallback(update.callback_query);
   const msg = update.message;
   if (!msg) return;
-  /* نقبل النص والصور — الصورة تجي مع caption أحياناً */
+  /* نقبل النص والصور والملفات — الصورة تجي مع caption أحياناً، والملف (PDF) للقراءة (الدفعة ج) */
   const photo = msg.photo && msg.photo.length ? msg.photo[msg.photo.length - 1].file_id : null;
-  if (!msg.text && !photo) return;
+  const file = tgfOf(msg);
+  if (!msg.text && !photo && !file) return;
   const chatId = msg.chat.id;
   const text = (msg.text || msg.caption || '').trim();
 
@@ -4888,6 +4903,14 @@ async function handleTelegramUpdate(update) {
   /* ═══ رد المشرف على طالب ═══
      تسحب الإشعار وترد عليه، فنستخرج معرّف الطالب من البصمة #u123 */
   const isAdmin = ADMIN_CHAT_ID && String(chatId) === String(ADMIN_CHAT_ID);
+
+  /* صورة أو ملف من طالب: «✨ اقرأها» ولا للفريق (tgfIn) — قبل المساعد والكلام الحر، وإلا راح التعليق سؤالاً بلا الملف */
+  if (file && !(isAdmin && msg.reply_to_message)) {
+    if (await tgfIn(chatId, msg, file)) return;
+    /* ما يقرأ له (غير مربوط · المساعد مقفل · محادثة مع الفريق): الملف للفريق — كان يضيع؛ والصورة تكمل مسارها تحت.
+       وملف من محمد نفسه ما يصير تذكرة له (كان ينتجاهل) */
+    if (file.doc) return isAdmin ? null : tgToTeam(chatId, msg.from, text, null, undefined, file.id);
+  }
 
   if (isAdmin && msg.reply_to_message && msg.reply_to_message.text) {
     const m = msg.reply_to_message.text.match(/#u(\d+)/);
@@ -5154,7 +5177,8 @@ async function handleTelegramUpdate(update) {
       `<code>/plan</code> — كم باقي لك تتخرج ووش تنزل\n` +
       `<code>/watch</code> — كيف تراقب شعبة\n` +
       `<code>/status</code> — اشتراكك ومراقباتك\n` +
-      `<code>/stop</code> — إيقاف الإشعارات\n\n` +
+      `<code>/stop</code> — إيقاف الإشعارات\n` +
+      `📎 أرسل صورة جدولك أو كشف Degree Works — أقرأه وأضيفه لك بضغطتك\n\n` +
       `<b>وفي الموقع:</b>\n` +
       `🔔 مراقبة الشعب وإشعار فوري أول ما تفتح\n` +
       `📅 جدولك وجدول أسبوعك والفراغات\n` +
@@ -6727,6 +6751,8 @@ async function adminHealth() {
     maintenanceMsg: MAINT_MSG,
     /* إعلان فوق الموقع: آخر واحد (ولو مطفي — نصّه للوحة) وهل يطلع الحين */
     siteNotice: SITE_NOTICE, siteNoticeLive: !!noticeLive(),
+    /* «الخطة الجديدة» المنشورة من ملفات اعتمدتها (الدفعة د) */
+    plansPub: pubBrief(),
     finalsOn: FINALS_ON,
     monitorPaused: MONITOR_PAUSED,
 
@@ -9372,6 +9398,8 @@ async function aiStudentCtx(userId) {
     profile: p,
     pro: hasAccess(p),
     majorSet,
+    /* قراءة المنجز نجحت؟ (البوت يكتب درجاته عليها — قراءة فشلت ما تصير «ما خلص شي») */
+    doneOk: Array.isArray(done),
     prep,                       /* القيمة الفعلية المستعملة في الحساب */
     prepInferred,               /* true لما تكون مستنتَجة لا محفوظة */
     plan: PLANS_DATA.ctxOf({
@@ -11876,7 +11904,7 @@ const AI_SYSTEM = `أنت «Jadwalik AI» — مستشار أكاديمي ذكي
   كلها» كأنها حقيقة عنه.
 - **يقدر يرسل لك ملفاً أو صورة بزر 📎 في لوحك بالموقع** (جدوله من بانر · كشف Degree Works · ملف
   خطة · أي صورة): نقرأه ونقترح عليه الإضافة أو الإرسال، وما ينضاف شي إلا بتأكيده. سأل «أقدر أرسل لك
-  صورة؟» أو جدوله أو خطته فاضية ⇒ قل له يضغط 📎 في لوح المساعد بالموقع. وفي بوت تيليغرام ما يقرأ الملفات للحين.
+  صورة؟» أو جدوله أو خطته فاضية ⇒ قل له يضغط 📎 في لوح المساعد بالموقع. وفي بوت تيليغرام يرسلها في المحادثة صورة أو PDF ويقرأها البوت ويضيفها بضغطته.
 - **لا تفسّر نتيجة أداة بما ليس فيها.** الأداة ما رجّعت شعباً؟ معناها ما
   عندنا بياناتها الآن — لا «لأنك خلّصت المادة» ولا «لأنها ما تُطرح».
   السبب الوحيد اللي تقوله هو السبب المكتوب في النتيجة نفسها.
@@ -12573,7 +12601,7 @@ function importClean(raw) {
 }
 
 /* الكلفة تنحسب ولو فشلت القراءة — الفلوس انصرفت. نفس سطر aiChat (القناة: الموقع) — للاستيراد ورفع الخطة */
-async function importBill(userId, model, quota, j, tag) {
+async function importBill(userId, model, quota, j, tag, ch) {
   const u = (j && j.usage) || {};
   const usage = { input_tokens: Math.max(0, Number(u.input_tokens) || 0),
                   output_tokens: Math.max(0, Number(u.output_tokens) || 0),
@@ -12585,7 +12613,7 @@ async function importBill(userId, model, quota, j, tag) {
     const row = { user_id: String(userId), env: SITE_ENV, term: quota.term, model, on_date: aiToday(),
                   calls: 1, in_tokens: usage.input_tokens, out_tokens: usage.output_tokens,
                   cache_w_tokens: usage.cache_creation_input_tokens,
-                  cache_r_tokens: usage.cache_read_input_tokens, cost_micro: cost, channel: 'web' };
+                  cache_r_tokens: usage.cache_read_input_tokens, cost_micro: cost, channel: ch === 'tg' ? 'tg' : 'web' };
     const w = await sb('POST', 'ai_usage', { body: row, prefer: 'return=representation' }).catch(() => null);
     if (!Array.isArray(w) || !w.length) {
       OPS.aiUnlogged = (OPS.aiUnlogged || 0) + 1;
@@ -12745,8 +12773,15 @@ async function pluRead(key) {
   return v && Array.isArray(v.list) ? v.list : [];
 }
 async function pluWrite(key, list) {
+  /* القراءة (plan) مع آخر ١٠ معلّقة بس — المقرّرة ما تحتاجها، والسجل صف واحد في القاعدة */
+  let held = 0;
+  const rows = list.slice(0, 100).map(e => {
+    if (!e || !e.plan) return e;
+    if (e.status === 'pending' && held < 10) { held++; return e }
+    const o = Object.assign({}, e); delete o.plan; return o;
+  });
   const r = await sb('POST', 'app_state', {
-    body: { key, value: { list: list.slice(0, 100) }, updated_at: new Date().toISOString() },
+    body: { key, value: { list: rows }, updated_at: new Date().toISOString() },
     prefer: 'resolution=merge-duplicates,return=minimal'
   }).catch(e => ({ message: String(e && e.message || e) }));
   return !(r && !Array.isArray(r) && (r.code || r.message));
@@ -12889,7 +12924,10 @@ function planUpText(o) {
   if (checks.sumOff) iss.push(`• مجموع ساعات المواد في الملف ${checks.sum} والمكتوب ${file.total}`);
   if (checks.dups.length) iss.push(`• مكررة في الملف: ${checks.dups.join(' · ')}`);
   if (iss.length) L.push('', '⚠️ <b>فحص الملف:</b>', ...iss);
-  L.push('', '<i>✅ اعتمدها: أرسل الملف في جلسة التطوير ونحدّث الخطة منه — والطالب يوصله شكر لو رابط تيليغرام.</i>');
+  /* وش يسوي «✅» بالضبط — ينشرها «الخطة الجديدة» (الدفعة د)، أو ليش لا */
+  L.push('', o.pubWhy
+    ? `<i>✅ اعتمدها: ما تنزل للطلاب لحالها (${PUB_WHY_SHORT[o.pubWhy] || PUB_WHY_SHORT.shape}) — أرسل الملف في جلسة التطوير ونحدّث الخطة منه. والطالب يوصله شكر لو رابط تيليغرام.</i>`
+    : '<i>✅ اعتمدها: تنزل على طول «الخطة الجديدة» لطلاب التخصص — اختيارية، والحالية تبقى الافتراضية، وتقدر تخليها الافتراضية أو تشيلها من اللوحة. والطالب يوصله شكر لو رابط تيليغرام.</i>');
   return L.join('\n');
 }
 
@@ -13018,7 +13056,10 @@ async function planUploadRead(userId, b, p, f, hash) {
     console.log('plan-upload: الملف ما وصل — ' + String((sent && sent.description) || 'بلا رد').slice(0, 120));
     return { ok: false, why: 'send', msg: PLAN_UP_MSG.send, _cost: cost };
   }
-  const parts = tgChunks(planUpText({ id, file, mj, hint, best, alt: cmp.length > 1, checks, who: p }));
+  /* «✅» ينشرها لو القراءة تصلح للنشر — والتخصص من اسم البرنامج في الملف لا مخمّن من الطالب */
+  const pubWhy = mj.guessed ? 'nomajor' : (pb => pb.ok ? null : pb.why)(planPublishBuild(file, mj.key));
+  if (mj.guessed) entry.guessed = true;
+  const parts = tgChunks(planUpText({ id, file, mj, hint, best, alt: cmp.length > 1, checks, who: p, pubWhy }));
   const kb = { inline_keyboard: [[{ text: '✅ اعتمدها', callback_data: `plu:ok:${id}` },
                                   { text: '✖️ لا', callback_data: `plu:no:${id}` }]] };
   let m = null;
@@ -13027,8 +13068,9 @@ async function planUploadRead(userId, b, p, f, hash) {
     console.log('plan-upload: الفروقات ما وصلت — ' + String((m && m.description) || 'بلا رد').slice(0, 120));
     return { ok: false, why: 'send', msg: PLAN_UP_MSG.send, _cost: cost };
   }
+  /* القراءة نفسها مع المعلّق: «✅ اعتمدها» ينشرها «الخطة الجديدة» (الدفعة د) — وتنشال أول ما تنقرّر (pluWrite) */
   PLU.list.unshift(Object.assign({ id, status: 'pending',
-    chat: p.telegram_chat_id ? String(p.telegram_chat_id) : null }, entry));
+    chat: p.telegram_chat_id ? String(p.telegram_chat_id) : null }, entry, { plan: file }));
   PLU_PARSED.delete(hash);
   if (!(await pluSave())) console.log('plan-upload: ما انحفظ سجل الرفع');
   return Object.assign({ ok: true, id }, base, { _cost: cost });
@@ -13063,16 +13105,155 @@ async function planUpDecide(cq, ack, chatId, yes, id) {
     const mid = cq.message && cq.message.message_id;
     if (mid) await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: mid,
       reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    /* «الخطة الجديدة» بلا نشر كود (الدفعة د) — أو ليش لا، والتحديث في جلسة التطوير كما كان */
+    const pub = yes ? await planPublish(e).catch(() => ({ ok: false, msg: PUB_WHY.noparse })) : null;
+    delete e.plan;
     await sendMsg(chatId, yes
-      ? `✅ اعتمدت نسخة الخطة <b>#${id}</b> (${e.major}) — أرسل الملف في جلسة التطوير عشان نحدّث الخطة منه.`
+      ? `✅ اعتمدت نسخة الخطة <b>#${id}</b> (${e.major}) — ${pub.msg}`
       : `✖️ ما اعتمدت نسخة الخطة <b>#${id}</b> (${e.major}).`,
       null, mid ? { reply_parameters: { message_id: Number(mid), allow_sending_without_reply: true } } : undefined);
     if (yes && e.chat)
       await sendMsg(e.chat, `📚 شكراً لك! راجعنا ملف خطة <b>${esc(e.program || e.major)}</b> اللي رفعته واعتمدناه — ` +
-        'بنحدّث الخطة في جدولك منه.');
+        (pub.ok ? `ونزلت «الخطة الجديدة» لتخصص <b>${esc(pub.ar)}</b>: لو أنت عليها اختارها من بطاقة النسخة في «📋 خطتي».`
+                : 'بنحدّث الخطة في جدولك منه.'));
   } finally { PLU.busy.delete(id) }
 }
 /* ═══ نهاية رفع نسخة الخطة ═══ */
+
+/* ═══ نشر الخطة المعتمدة — الدفعة د (قرار محمد، ٢ ديسمبر ٢٠٢٦: «نسخة جديدة اختيارية») ═══
+   «✅ اعتمدها» على ملف خطة رفعه طالب ⇒ قراءته (محفوظة مع الرفع المعلّق) تصير «الخطة الجديدة» للتخصص **بلا نشر كود**
+   (PlanLogic.publishApply): الحالية تصير «القديمة» وتبقى الافتراضية — مثل الكيميكال — والطالب اللي على الجديدة يختارها
+   من بطاقة النسخة. القائمة في app_state («plans-published» — مشتركة للبيئتين: الخطة وحدة)، ونلحقها بـ/plans.js (plansAsset)
+   فالصفحة والمثبَّت (buildTag) يشوفونها، والسيرفر (المساعد واللوحة ورفع الخطط) يطبّقها في ذاكرته، والبيئة الثانية تلقطها كل
+   ١٠ دقائق. **وما ننشر إلا قراءة سليمة** (planPublishBuild): تخصص بنسخة وحدة في الكود (الميكانيكال والكيميكال لا — النسخة
+   الثالثة ما لها مكان) · ترمات بعدد اللي نعرفه · كل مادة بساعاتها · فحص الملف نظيف (متطلب لمادة مو في الملف · المجموع ·
+   مكررة — أخطاء PDF تُبلَّغ ولا تُنقل) — وإلا نقول لمحمد ليش، والتحديث في جلسة التطوير كما كان. ومن الخطة الأصلية: الأسماء
+   والاختياري التقني وشروط الساعات (min) والرسوب بـC. واللوحة («📚 الخطط المنشورة»): الافتراضية · الشيل. */
+const PUB_KEY = 'plans-published';
+const PUB = { list: [], fp: '', applied: [] };
+const PUB_REG = ['F1', 'F2', 'S1', 'S2', 'J1', 'J2', 'R1', 'R2', 'T1', 'T2'];
+const PUB_WHY = {
+  noparse: 'أرسل الملف في جلسة التطوير عشان نحدّث الخطة منه.',
+  nomajor: 'ما عرفنا التخصص — أرسل الملف في جلسة التطوير.',
+  alt: 'تخصصه له نسختان في الكود من قبل، فما تنزل نسخة ثالثة بلا جلسة تطوير — أرسل الملف فيها.',
+  shape: 'شكل الخطة غير اللي نعرفه (عدد الترمات أو الصيف) — تنحدّث في جلسة التطوير.',
+  hours: 'فيها مواد ساعاتها ما انقرأت — تنحدّث في جلسة التطوير.',
+  checks: 'في قراءة الملف أخطاء (متطلب لمادة مو فيه · المجموع ما يطابق · مادة مكررة) — ما ننشرها كذا، تنحدّث في جلسة التطوير.',
+  db: 'القاعدة ما ردّت — ما نشرتها. جرّب من اللوحة بعد شوي.'
+};
+/* السبب مختصراً في رسالة الفروقات قبل ما يضغط (planUpText) */
+const PUB_WHY_SHORT = {
+  noparse: 'ما عندنا قراءته', nomajor: 'ما عرفنا التخصص من اسم البرنامج في الملف',
+  alt: 'تخصصه له نسختان في الكود', shape: 'شكل الخطة غير اللي نعرفه',
+  hours: 'ساعات بعض المواد ما انقرأت', checks: 'في قراءة الملف أخطاء'
+};
+/* المنشور اللي انطبق (تخصص بنسخة وحدة في الكود) — وهو اللي ينلحق بـ/plans.js: الخطة والافتراضية وبس (لا رقم الرفع ولا وقته) */
+const pubServed = () => (PUB.list || []).filter(e => PUB.applied.includes(e.major))
+  .map(e => ({ major: e.major, def: e.def === 'new' ? 'new' : 'old', plan: e.plan }));
+function planPublishBuild(file, major) {
+  /* منشورة له من قبل (انطبقت): الأصلية صارت «_OLD» — نبني عليها، والجديدة تحل محل اللي قبلها */
+  const mine = PUB.applied.includes(major);
+  const orig = mine ? PLANS_DATA.PLANS[major + '_OLD'] : PLANS_DATA.PLANS[major];
+  if (!orig || !/^[A-Z]{4}$/.test(String(major))) return { ok: false, why: 'nomajor' };
+  if (!mine && PLANS_DATA.hasAltPlan(major)) return { ok: false, why: 'alt' };
+  const terms = (file && Array.isArray(file.terms) ? file.terms : []).filter(t => t.courses.length);
+  const regular = terms.filter(t => !t.summer);
+  if (!regular.length || regular.length > PUB_REG.length || terms.length - regular.length > 1) return { ok: false, why: 'shape' };
+  if (terms.some(t => t.courses.some(c => !Number.isInteger(c.h)))) return { ok: false, why: 'hours' };
+  /* أصرم من فحص الرفع: المتطلب لازم يكون في الملف نفسه (أو تحضيري — التحضيري عندنا بوابة لا متطلب) */
+  const checks = planUpChecks({ total: file.total, terms }, new Set());
+  if (checks.n) return { ok: false, why: 'checks', checks };
+  const byCode = new Map(orig.sems.flatMap(s => s.courses.map(c => [c.c, c])));
+  /* اسم الترم من ترجمة الصفحة (t('sem')) — والاسم المكتوب في الأصلية لو له اسم */
+  const label = id => (orig.sems.find(s => s.id === id) || {}).label;
+  let k = 0, el = 0;
+  const sems = terms.map(t => {
+    const id = t.summer ? 'SU' : PUB_REG[k++];
+    const courses = t.courses.map(c => {
+      /* الاسم من الملف بحروف أسماء خططنا وحدها (pubName — «خطتي» ترسمه HTML)، وإلا اسمه عندنا */
+      if (c.el || !c.c) { el++; return { c: `${major} N${el}`, n: PLANS_DATA.pubName(c.n) || 'Elective', h: c.h, p: [], el: 1 } }
+      const b = byCode.get(c.c);
+      const o = { c: c.c, n: PLANS_DATA.pubName(c.n) || (b && b.n) || c.c, h: c.h, p: c.p.filter(x => !/^PR[A-Z]{2} /.test(x)) };
+      if (b && b.min) o.min = b.min;
+      return o;
+    });
+    return Object.assign({ id }, label(id) ? { label: label(id) } : {}, { hrs: courses.reduce((n, c) => n + c.h, 0), courses });
+  });
+  const plan = { name: orig.name, ar: orig.ar, total: file.total || sems.reduce((n, s) => n + s.hrs, 0),
+                 tech: orig.tech || {}, sems };
+  if (orig.minPassC) plan.minPassC = true;
+  if (!PLANS_DATA.publishOk(plan, major)) return { ok: false, why: 'shape' };
+  return { ok: true, plan };
+}
+async function pubRead() {
+  const r = await sb('GET', 'app_state', { query: `?key=eq.${PUB_KEY}&select=value&limit=1` }).catch(() => null);
+  if (!Array.isArray(r)) return null;
+  const v = r[0] && r[0].value;
+  return v && Array.isArray(v.list) ? v.list : [];
+}
+async function pubWrite(list) {
+  const r = await sb('POST', 'app_state', {
+    body: { key: PUB_KEY, value: { list }, updated_at: new Date().toISOString() },
+    prefer: 'resolution=merge-duplicates,return=minimal'
+  }).catch(e => ({ message: String(e && e.message || e) }));
+  return !(r && !Array.isArray(r) && (r.code || r.message));
+}
+/* تطبيق القائمة على الخطط في الذاكرة و/plans.js — بس لو تغيّرت (الحفظ من البيئة الثانية يوصل هنا كل ١٠ دقائق) */
+function pubApply(list) {
+  const L = Array.isArray(list) ? list : [];
+  const fp = crypto.createHash('sha1').update(JSON.stringify(L)).digest('hex');
+  if (fp === PUB.fp) return;
+  PUB.list = L; PUB.fp = fp;
+  PUB.applied = PLANS_DATA.publishApply(L);
+  PLANS_ASSET = null;
+  AI_ALL_COURSES = null;          /* مواد الخطط كلها للمساعد (بحث بالاسم برّا خطته) — تنبني من جديد */
+  if (L.length) console.log('الخطط المنشورة: ' + (PUB.applied.join(' · ') || 'ولا وحدة انطبقت'));
+}
+async function pubLoad() {
+  const l = await pubRead();
+  if (l) pubApply(l);
+  return !!l;
+}
+async function planPublish(e) {
+  if (!e || !e.plan) return { ok: false, msg: PUB_WHY.noparse };
+  if (e.guessed) return { ok: false, msg: PUB_WHY.nomajor };
+  const b = planPublishBuild(e.plan, e.major);
+  if (!b.ok) return { ok: false, msg: PUB_WHY[b.why] || PUB_WHY.shape };
+  const db = await pubRead();
+  if (!db) return { ok: false, msg: PUB_WHY.db };
+  const prev = db.find(x => x.major === e.major);
+  const list = db.filter(x => x.major !== e.major)
+    .concat([{ major: e.major, def: prev ? prev.def : 'old', at: Date.now(), upload: e.id, plan: b.plan }]);
+  if (!await pubWrite(list)) return { ok: false, msg: PUB_WHY.db };
+  pubApply(list);
+  if (!PUB.applied.includes(e.major)) return { ok: false, msg: PUB_WHY.shape };
+  const def = prev && prev.def === 'new';
+  return { ok: true, ar: b.plan.ar, msg: `ونزلت «الخطة الجديدة» لتخصص <b>${esc(b.plan.ar)}</b> ` + (def
+    ? '— وهي الافتراضية (مثل اللي قبلها).'
+    : 'اختيارية: الحالية تبقى الافتراضية، واللي على الجديدة يختارها من بطاقة النسخة في «خطتي».')
+    + ' تقدر تخليها الافتراضية أو تشيلها من اللوحة («النظام» ← «📚 الخطط المنشورة»).' };
+}
+/* اللوحة: الافتراضية · الشيل — على قائمة القاعدة (البيئة الثانية ممكن غيّرتها) */
+async function pubAdmin(b) {
+  const db = await pubRead();
+  if (!db) return { error: 'القاعدة ما ردّت — جرّب بعد شوي' };
+  const m = String((b && b.major) || '');
+  let list = db;
+  if (b && b.remove) list = db.filter(x => x.major !== m);
+  else if (b && (b.def === 'new' || b.def === 'old')) list = db.map(x => x.major === m ? Object.assign({}, x, { def: b.def }) : x);
+  if (list !== db) {
+    if (!await pubWrite(list)) return { error: 'ما انحفظ — جرّب بعد شوي' };
+  }
+  pubApply(list);
+  return { plans: pubBrief() };
+}
+function pubBrief() {
+  return PUB.list.map(e => ({ major: e.major, ar: (e.plan && e.plan.ar) || e.major, def: e.def === 'new' ? 'new' : 'old',
+    at: e.at || null, upload: e.upload || null, applied: PUB.applied.includes(e.major),
+    courses: e.plan && Array.isArray(e.plan.sems) ? e.plan.sems.reduce((n, s) => n + s.courses.length, 0) : 0,
+    total: (e.plan && e.plan.total) || 0 }));
+}
+/* ═══ نهاية نشر الخطة المعتمدة ═══ */
 
 /* ═══ Jadwalik AI يقرأ الملفات ═══
    طلب محمد (١ ديسمبر ٢٠٢٦): «jadwalik ai يصير يستقبل صور وملفات من الطلاب ويقدر يقراها ويعدل او يضيفله جدول او درجات
@@ -13118,7 +13299,7 @@ const IMPORT_AUTO_MSG = Object.assign({}, PLAN_UP_MSG, {
   empty: 'ما قدرت أقرأ الملف — جرّب ملف PDF أو صورة أوضح.'
 });
 const IMPORT_AUTO_ANSWER = 1500;
-async function importAuto(userId, b) {
+async function importAuto(userId, b, opt) {
   const pr = await sb('GET', 'profiles', { query: `?id=eq.${encodeURIComponent(String(userId))}&select=*` }).catch(() => null);
   const p = Array.isArray(pr) ? (pr[0] || null) : null;
   if (!p) return { ok: false, why: 'noprofile', msg: IMPORT_MSG.noprofile };
@@ -13145,7 +13326,7 @@ async function importAuto(userId, b) {
     output_config: Object.assign(aiEffortOk(model) ? { effort: 'low' } : {},
       { format: { type: 'json_schema', schema: IMPORT_AUTO_SCHEMA } }) });
   const j = r.json;
-  const cost = await importBill(userId, model, quota, j, 'import-auto');
+  const cost = await importBill(userId, model, quota, j, 'import-auto', opt && opt.ch);
   const done = o => Object.assign(o, { used: aiUsedOf(quota), _cost: cost });
   if (r.status !== 200 || !j || !Array.isArray(j.content)) {
     OPS.aiFails = (OPS.aiFails || 0) + 1;
@@ -13183,6 +13364,347 @@ async function importAuto(userId, b) {
   return done({ ok: true, kind: 'other', answer: answer || 'ما عرفت وش في الملف — جرّب صورة أوضح.' });
 }
 /* ═══ نهاية قراءة الملفات ═══ */
+
+/* ═══ البوت يقرأ الملفات — الدفعة ج (قرار محمد، ٢ ديسمبر ٢٠٢٦: «يقرأها ويضيف من البوت») ═══
+   الطالب يرسل صورة أو ملف PDF لـ@JadwalikBot — كانت الصورة تذكرة دعم والملف ما يوصل أصلاً. الحين للمربوط والمساعد متاح له:
+   نسأله «✨ اقرأها» ولا «📩 للفريق» (الصورة ممكن تكون شكوى؛ وداخل وضع المساعد نقرأ على طول)، والقراءة importAuto نفسها
+   (الحرّاس · السقوف · سطر ai_usage بقناة tg · سجل الاستيراد):
+   - جدول ⇒ الأرقام على جدول الجامعة للترم (aiCacheWarm — مطابقة الصفحة imMatch نفسها: الرقم يطابق المادة والشعبة، والموجود
+     ما يتكرر، والمحاضرة والمعمل بجلساتهما) ⇒ «✅ أضفها لـ«جدول N»» يكتب في user_schedule.
+   - كشف ⇒ PlanLogic.gradesReview (مراجعة الصفحة نفسها، والاختياريات معها) ⇒ «✅ أضفها لـ«خطتي»» يكتب في completed_courses
+     بـPlanLogic.gradesApply (إضافة الصفحة نفسها). **التخمين ما ينضاف من البوت** — يعلّمه بنفسه من «خطتي».
+   - خطة ⇒ «📩 أرسلها لفريقنا» = رفع الخطة (planUpload — بلا قراءة ثانية) · غيره ⇒ الجواب القصير.
+   **البوت يكتب في جدوله ودرجاته بضغطته — قرار محمد** (كان التذكير الكتابة الوحيدة من البوت)، بلا شاشة مراجعة: الرسالة تقول
+   وش بيضيف قبل الزر، والكتابة تُحسب من جديد وقت الضغطة على حسابه الحين. والصفحة المفتوحة من قبل تسحب من حسابه أول ما يرجع
+   لها (SYNC_V · /api/me/sync) — وإلا كتابتها الجاية (بالفرق عن نسختها) تمسح اللي أضافه البوت.
+   غير المربوط · المساعد مقفل له · محادثة جارية مع الفريق ⇒ للفريق كما كان (والملف معها). */
+const TGF_HELD = new Map();         /* `${chat}:${msg}` → { file, caption, at } — لين يختار */
+const TGF_DONE = new Set();         /* ضغطة ثانية على نفس الزر ما تعيد */
+const TGF_PROP = new Map();         /* رقم → اللي بنضيفه بضغطته */
+const TGF_TTL = 30 * 60e3;
+const TGF_LIST = 12;                /* سطور المواد في الرسالة */
+const TGF_MEDIA = /^(application\/pdf|image\/(jpeg|png|webp))$/;
+const SYNC_V = new Map();           /* طالب → يزيد مع كل كتابة من البوت (الصفحة تسحب لو تغيّر) */
+function syncBump(uid) {
+  if (SYNC_V.size > 5000) SYNC_V.clear();
+  SYNC_V.set(String(uid), (SYNC_V.get(String(uid)) || 0) + 1);
+}
+const TGF_MSG = {
+  type: 'أقدر أقرأ صورة أو ملف PDF بس.',
+  get: 'ما قدرت أفتح الملف من تيليغرام — أرسله مرة ثانية.',
+  gone: '⌛ انتهت هذي — أرسل الملف مرة ثانية.',
+  db: 'ما قدرت أحفظ الحين — جرّب بعد شوي.',
+  link: '🔗 عشان أقرأ ملفك وأضيفه لجدولك أو خطتك، اربط حسابك أول:\n\n'
+};
+/* الصورة أو الملف من رسالته: أكبر مقاس صورة تحت حدها (تيليغرام يرتّبها من الأصغر) */
+function tgfOf(msg) {
+  if (!msg) return null;
+  if (Array.isArray(msg.photo) && msg.photo.length) {
+    const fit = msg.photo.filter(p => p && p.file_id && (!p.file_size || p.file_size <= PLAN_UP_IMG_MAX));
+    const p = fit.length ? fit[fit.length - 1] : msg.photo[msg.photo.length - 1];
+    return { id: p.file_id, media: 'image/jpeg', size: Number(p.file_size) || 0, photo: true,
+             team: msg.photo[msg.photo.length - 1].file_id };
+  }
+  const d = msg.document;
+  if (d && d.file_id) return { id: d.file_id, media: String(d.mime_type || ''), size: Number(d.file_size) || 0, doc: true };
+  return null;
+}
+/* تنزيل الملف من تيليغرام — بايتات لا نص (مثل قارئ إشعار الدفع)، وبحد للحجم وللمدة */
+async function tgFileGet(fileId, max) {
+  const r = await tg('getFile', { file_id: fileId });
+  const fp = r && r.ok && r.result && r.result.file_path;
+  if (!fp) return { ok: false, why: 'get' };
+  if (Number(r.result.file_size) > max) return { ok: false, why: 'big' };
+  return new Promise(resolve => {
+    let req, g;
+    try {
+      req = https.request({ hostname: 'api.telegram.org', path: `/file/bot${TELEGRAM_TOKEN}/${fp}`, method: 'GET' }, res => {
+        g.res(res);
+        const parts = [];
+        let n = 0;
+        res.on('data', c => { n += c.length; if (n <= max) parts.push(c) });
+        res.on('end', () => {
+          g.ok();
+          if (res.statusCode !== 200) return resolve({ ok: false, why: 'get' });
+          resolve(n > max ? { ok: false, why: 'big' } : { ok: true, buf: Buffer.concat(parts) });
+        });
+      });
+      g = outGuard(req, 30000, () => resolve({ ok: false, why: 'get' }));
+      req.on('error', e => g.fail(e));
+      req.end();
+    } catch (e) { resolve({ ok: false, why: 'get' }) }
+  });
+}
+async function tgfProfile(chatId) {
+  const rows = await sb('GET', 'profiles', { query:
+    `?telegram_chat_id=eq.${encodeURIComponent(String(chatId))}&select=*&limit=1` }).catch(() => null);
+  return Array.isArray(rows) ? (rows[0] || null) : undefined;     /* undefined = القاعدة ما ردّت */
+}
+function tgfPut(o) {
+  const now = Date.now();
+  for (const [k, v] of TGF_PROP) if (now - v.at > TGF_TTL) TGF_PROP.delete(k);
+  if (TGF_PROP.size > 500) TGF_PROP.clear();
+  const id = crypto.randomBytes(4).toString('hex');
+  TGF_PROP.set(id, Object.assign({ at: now }, o));
+  return id;
+}
+
+/* صورة أو ملف من طالب (handleTelegramUpdate): true = تكفّلنا فيه، false = للفريق كما كان */
+async function tgfIn(chatId, msg, file) {
+  if ((AI_TG_TEAM.get(String(chatId)) || 0) > Date.now()) return false;
+  if (!aiGate({ telegram_chat_id: String(chatId) }).ok) return false;
+  const p = await tgfProfile(chatId);
+  if (!p || !aiGate(p).ok) return false;
+  const caption = String(msg.caption || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  /* داخل وضع المساعد: الملف له — نقرأ على طول */
+  if ((AI_TG_MODE.get(String(chatId)) || 0) > Date.now()) { await tgfRead(chatId, p, file, caption); return true }
+  if (TGF_HELD.size > 2000) TGF_HELD.clear();
+  TGF_HELD.set(String(chatId) + ':' + msg.message_id, { file, caption, at: Date.now() });
+  const r = await sendMsg(chatId,
+    `📎 <b>وصل${file.doc ? ' الملف' : 'ت الصورة'} — وش أسوي ${file.doc ? 'فيه' : 'فيها'}؟</b>\n\n`
+    + `✨ <b>Jadwalik AI ${file.doc ? 'يقرأه' : 'يقرأها'}</b> — جدولك من بانر يضيفه لجدولك، وكشف Degree Works يحط درجاتك في «📋 خطتي»، `
+    + 'وملف الخطة يوصل فريقنا. وما يضيف شي إلا بضغطتك.\n'
+    + '📩 <b>فريق جدولك</b> — لو هي مشكلة أو اقتراح.',
+    kb([[btn('✨ اقرأها', `fil:ai:${msg.message_id}`)], [btn('📩 أرسلها لفريق جدولك', `fil:team:${msg.message_id}`)]]),
+    { reply_parameters: { message_id: Number(msg.message_id), allow_sending_without_reply: true } });
+  return !!(r && r.ok);
+}
+/* الطالب اختار: يقرأها ولا للفريق (fil:…) */
+async function tgfPick(cq, ack, pick, msgId) {
+  const m = cq.message || {};
+  const chatId = m.chat && m.chat.id;
+  const key = String(chatId) + ':' + msgId;
+  if (!chatId || TGF_DONE.has(key)) return ack();
+  let held = TGF_HELD.get(key);
+  if (held && Date.now() - held.at > TGF_TTL) held = null;
+  /* ضاع من الذاكرة بنشر: من رسالته اللي رددنا عليها */
+  const rp = m.reply_to_message;
+  if (!held && rp && String(rp.message_id) === String(msgId) && tgfOf(rp))
+    held = { file: tgfOf(rp), caption: String(rp.caption || '').replace(/\s+/g, ' ').trim().slice(0, 300) };
+  if (!held) { await ack(); return editMsg(cq, TGF_MSG.gone) }
+  if (TGF_DONE.size > 3000) TGF_DONE.clear();
+  TGF_DONE.add(key);
+  TGF_HELD.delete(key);
+  await ack();
+  if (pick === 'team') {
+    await editMsg(cq, '📩 <b>لفريق جدولك</b>');
+    return tgToTeam(chatId, cq.from, held.caption, held.file.photo ? held.file.team : null, undefined,
+                    held.file.doc ? held.file.id : null);
+  }
+  await editMsg(cq, '✨ <b>أقرأها…</b>');
+  const p = await tgfProfile(chatId);
+  if (!p) return sendMsg(chatId, p === null ? TGF_MSG.link + AI_TG_LINK : TGF_MSG.db);
+  return tgfRead(chatId, p, held.file, held.caption);
+}
+
+async function tgfRead(chatId, p, file, caption) {
+  const pdf = file.media === 'application/pdf';
+  if (!TGF_MEDIA.test(file.media)) return sendMsg(chatId, '📎 ' + TGF_MSG.type);
+  if (file.size > (pdf ? PLAN_UP_PDF_MAX : PLAN_UP_IMG_MAX)) return sendMsg(chatId, '📎 ' + IMPORT_AUTO_MSG.big);
+  const dl = await tgFileGet(file.id, pdf ? PLAN_UP_PDF_MAX : PLAN_UP_IMG_MAX);
+  if (!dl.ok) return sendMsg(chatId, '📎 ' + (dl.why === 'big' ? IMPORT_AUTO_MSG.big : TGF_MSG.get));
+  const media = file.media, data = dl.buf.toString('base64');
+  const ev = importEv(), src = pdf ? 'pdf' : 'image';
+  let out;
+  try { out = await importAuto(p.id, { media, data, q: caption, major: null }, { ch: 'tg' }) }
+  catch (e) { console.log('tg-file: ' + (e && e.message)); out = { ok: false, why: 'error', msg: IMPORT_AUTO_MSG.error } }
+  importLog({ ev, stage: 'read', user: p.id, kind: out.ok ? out.kind : 'auto', src, ch: 'tg',
+    outcome: out.ok ? 'ok' : String(out.why || 'error'), rows: Array.isArray(out.rows) ? out.rows.length : 0,
+    skipped: Number(out.skipped) || 0, cost: Number(out._cost) || 0 });
+  if (!out.ok) return sendMsg(chatId, '⚠️ ' + esc(out.msg || IMPORT_AUTO_MSG.error));
+  const base = { uid: p.id, chat: String(chatId), ev, src };
+  if (out.kind === 'schedule') return tgfSchedule(chatId, p, out, base);
+  if (out.kind === 'grades') return tgfGrades(chatId, p, out, base);
+  if (out.kind === 'plan') return tgfPlan(chatId, p, out, base, { media, data });
+  return sendMsg(chatId, '📎 ' + esc(out.answer || ''));
+}
+/* «مادة وحدة» · «مادتين» · «3 مواد» · «11 مادة» — مثل nOf في الصفحة */
+const nOfAr = n => n === 1 ? 'مادة وحدة' : n === 2 ? 'مادتين'
+  : (n % 100 >= 3 && n % 100 <= 10) ? `${n} مواد` : `${n} مادة`;
+const tgfDone = (P, outcome, n) => importLog(Object.assign({ ev: P.ev, stage: 'done', user: P.uid, kind: P.kind,
+  src: P.src, ch: 'tg', outcome }, n || {}));
+
+/* ── الجدول: مطابقة الصفحة (imMatch) على جدول الجامعة للترم ── */
+function tgfMatch(rows, courses) {
+  const norm = x => String(x || '').toUpperCase().replace(/[\s\-_]/g, '');
+  const byCrn = new Map();
+  (courses || []).forEach(c => { const k = String(c.crn); if (!byCrn.has(k)) byCrn.set(k, []); byCrn.get(k).push(c) });
+  const found = [], missing = [];
+  (rows || []).forEach(r => {
+    const list = byCrn.get(String(r.crn));
+    if (!list) return missing.push(r);
+    const seen = new Set(), sess = [];
+    list.forEach(c => { const k = (c.courseDate || '') + '|' + (c.courseTiming || ''); if (!seen.has(k)) { seen.add(k); sess.push(c) } });
+    const c = sess[0];
+    const ok = (!r.code || norm(c.courseCode) === norm(r.code)) && (!r.section || String(c.section) === String(r.section));
+    found.push({ crn: String(r.crn), sess, read: r, ok });
+  });
+  return { found, missing };
+}
+/* الجدول النشط في حسابه — والثاني والثالث للمشترك وحده (hasAccess) مثل الصفحة */
+function tgfSlot(p) {
+  const s = parseInt(p && p.active_slot, 10);
+  return s >= 2 && s <= 3 && hasAccess(p) ? s : 1;
+}
+async function tgfSchedule(chatId, p, out, base) {
+  const P = Object.assign({ kind: 'schedule' }, base);
+  /* الترم المطبوع لو من ترماتنا، وإلا الحالي والجاي — اللي يطابق أكثر */
+  const terms = out.term && aiTermsOk().includes(out.term) ? [out.term] : [...new Set([activeTerm(), nextRegTerm()])];
+  let best = null;
+  for (const t of terms) {
+    const c = await aiCacheWarm(t);
+    if (!c.available) continue;
+    const m = tgfMatch(out.rows, c.courses);
+    if (!best || m.found.length > best.m.found.length) best = { t, m };
+  }
+  if (!best) { tgfDone(P, 'nodata'); return sendMsg(chatId, '📅 قريت جدولك، بس ما قدرت أجيب بيانات الجامعة الحين — جرّب بعد شوي.') }
+  const tn = payTermName(best.t);
+  if (!best.m.found.length) { tgfDone(P, 'nomatch');
+    return sendMsg(chatId, `📅 ما لقيت أرقام الشعب في جدول ${esc(tn)} — تأكد إنه جدولك لهالترم.`) }
+  const slot = tgfSlot(p);
+  const ex = await sb('GET', 'user_schedule', { query:
+    `?user_id=eq.${encodeURIComponent(p.id)}&slot=eq.${slot}&select=crn` }).catch(() => null);
+  if (!Array.isArray(ex)) return sendMsg(chatId, '📅 ' + TGF_MSG.db);
+  const have = new Set(ex.map(r => String(r.crn)));
+  const F = best.m.found;
+  const add = F.filter(x => x.ok && !have.has(x.crn)), haveN = F.filter(x => have.has(x.crn)).length;
+  const bad = F.filter(x => !x.ok && !have.has(x.crn));
+  const line = x => { const c = x.sess[0];
+    return `• ${escP(c.courseCode)} · ${escP(c.section)} — ${escP(c.courseTitle)} <i>(${x.sess.map(s =>
+      escP(`${s.courseDate || ''} ${s.courseTiming || ''}`.trim())).join(' · ')})</i>` };
+  const n = new Set(add.map(x => x.sess[0].courseCode)).size;
+  let t = `📅 <b>قريت جدولك — ${esc(tn)}</b>\n\n`;
+  t += add.length ? `بضيف لـ«جدول ${slot}» ${nOfAr(n)}:\n${add.slice(0, TGF_LIST).map(line).join('\n')}`
+      + (add.length > TGF_LIST ? `\n… و${add.length - TGF_LIST} غيرها` : '') : 'ما فيه شي جديد أضيفه.';
+  if (bad.length) t += `\n\n⚠️ ما أضفت ${bad.length === 1 ? 'وحدة' : bad.length}: الرقم لشعبة غير اللي في الملف — `
+    + bad.slice(0, 4).map(x => `CRN ${escP(x.crn)} (الملف يقول ${escP(`${x.read.code || ''} ${x.read.section || ''}`.trim())})`).join(' · ');
+  if (haveN) t += `\n⚪ موجودة في جدولك: ${haveN}`;
+  if (best.m.missing.length) t += `\n❔ ما لقيتها في ${esc(tn)}: ${best.m.missing.slice(0, 6).map(r => escP(r.crn)).join(' · ')}`;
+  if (out.skipped) t += `\n${out.skipped} سطر ما انقرأ رقمه بوضوح — ضيفه من البحث في الموقع.`;
+  if (!add.length) { tgfDone(P, 'nomatch', { found: F.length, missing: best.m.missing.length, warned: bad.length }); return sendMsg(chatId, t) }
+  const id = tgfPut(Object.assign(P, { term: best.t, slot, found: F,
+    stats: { found: F.length, missing: best.m.missing.length, warned: bad.length } }));
+  return sendMsg(chatId, t, kb([[btn(`✅ أضفها لـ«جدول ${slot}»`, `fia:${id}`)], [btn('✖️ لا', `fix:${id}`)]]));
+}
+async function tgfSchedAdd(P) {
+  const ex = await sb('GET', 'user_schedule', { query:
+    `?user_id=eq.${encodeURIComponent(P.uid)}&slot=eq.${P.slot}&select=crn` }).catch(() => null);
+  if (!Array.isArray(ex)) return { ok: false };
+  const have = new Set(ex.map(r => String(r.crn)));
+  const add = P.found.filter(x => x.ok && !have.has(x.crn));
+  if (!add.length) return { ok: true, n: 0 };
+  const rows = [].concat(...add.map(x => x.sess.map(s => ({ user_id: P.uid, slot: P.slot, crn: String(s.crn),
+    course_code: s.courseCode, course_title: s.courseTitle, section: String(s.section || ''), course_date: s.courseDate,
+    course_timing: s.courseTiming, instructor: s.instructor, room: s.room, term: P.term }))));
+  const w = await sb('POST', 'user_schedule', { body: rows, prefer: 'return=representation' }).catch(() => null);
+  if (!Array.isArray(w) || w.length !== rows.length) return { ok: false };
+  syncBump(P.uid);
+  return { ok: true, n: new Set(add.map(x => x.sess[0].courseCode)).size };
+}
+
+/* ── الدرجات: مراجعة الصفحة نفسها (gradesReview) — المختارة بس، والتخمين يعلّمه بنفسه ── */
+async function tgfGrades(chatId, p, out, base) {
+  const P = Object.assign({ kind: 'grades' }, base);
+  const sc = await aiStudentCtx(p.id);
+  if (!sc.majorSet) { tgfDone(P, 'nomajor');
+    return sendMsg(chatId, '📋 قريت درجاتك — بس عشان أحطها في خطتك اختر تخصصك في الموقع أول (⚙️ الإعدادات)، وأرسل الملف مرة ثانية.') }
+  if (!sc.doneOk) return sendMsg(chatId, '📋 ' + TGF_MSG.db);
+  const rev = PLANS_DATA.gradesReview(sc.plan, out.rows, {});
+  const pick = rev.filter(x => x.pick && !x.same && x.inPlan);
+  const same = rev.filter(x => x.same).length, guess = rev.filter(x => x.el === 'guess' && !x.same);
+  const outN = rev.filter(x => !x.inPlan).length;
+  const line = x => `• ${esc(x.code)} — <b>${esc(x.grade)}</b> ` + (x.slot
+    ? `(تعبّي خانة «${esc(x.slotName)}»)` : x.done ? `(درجتك ${esc(x.had || '—')} ← ${esc(x.grade)})`
+    : x.tech && x.over ? '(اختياري تقني زيادة — يدخل معدلك)' : '(جديدة)');
+  let t = `📋 <b>قريت درجاتك</b> — ${nOfAr(rev.length)}\n\n`;
+  t += pick.length ? `بضيف لـ«خطتي» ${nOfAr(pick.length)}:\n${pick.slice(0, TGF_LIST).map(line).join('\n')}`
+      + (pick.length > TGF_LIST ? `\n… و${pick.length - TGF_LIST} غيرها` : '') : 'ما فيه شي جديد أضيفه.';
+  if (same) t += `\n\n⚪ موجودة في خطتك: ${same}`;
+  if (guess.length) t += `\n❔ يمكن تكون اختياري (ما أضفتها — علّمها من «خطتي» لو تنحسب لها): `
+    + guess.slice(0, 4).map(x => `${esc(x.code)} ← «${esc(x.slotName)}»`).join(' · ');
+  if (outN) t += `\n${nOfAr(outN)} مو في خطتك ما تنضاف.`;
+  if (out.gpa) t += `\nمعدلك في Degree Works: <b>${esc(out.gpa)}</b>`;
+  const stats = { found: rev.filter(x => x.inPlan).length, missing: outN, warned: rev.filter(x => x.done && !x.same).length };
+  if (!pick.length) { tgfDone(P, 'nomatch', stats); return sendMsg(chatId, t) }
+  const id = tgfPut(Object.assign(P, { rows: out.rows, stats }));
+  return sendMsg(chatId, t, kb([[btn('✅ أضفها لـ«خطتي»', `fia:${id}`)], [btn('✖️ لا', `fix:${id}`)]]));
+}
+async function tgfGradesAdd(P) {
+  /* من جديد على حسابه الحين — ممكن غيّر شي في الموقع بين القراءة والضغطة */
+  const sc = await aiStudentCtx(P.uid);
+  if (!sc.profile || !sc.majorSet || !sc.doneOk) return { ok: false };
+  const pick = PLANS_DATA.gradesReview(sc.plan, P.rows, {}).filter(x => x.pick && !x.same && x.inPlan);
+  const c0 = sc.plan.completed, g0 = sc.plan.grades;
+  const st = PLANS_DATA.gradesApply(c0, g0, pick);
+  const uid = encodeURIComponent(P.uid), q = c => encodeURIComponent('"' + String(c).replace(/"/g, '') + '"');
+  const add = st.completed.filter(c => !c0.includes(c));
+  const del = c0.filter(c => !st.completed.includes(c));
+  const fix = st.completed.filter(c => c0.includes(c) && (g0[c] || null) !== (st.grades[c] || null));
+  let ok = true;
+  if (add.length) {
+    const w = await sb('POST', 'completed_courses', { body: add.map(c => ({ user_id: P.uid, course_code: c,
+      grade: st.grades[c] || null })), prefer: 'return=representation' }).catch(() => null);
+    ok = Array.isArray(w) && w.length === add.length;
+  }
+  for (const c of ok ? fix : []) {
+    const w = await sb('PATCH', 'completed_courses', { query: `?user_id=eq.${uid}&course_code=eq.${encodeURIComponent(c)}`,
+      body: { grade: st.grades[c] || null }, prefer: 'return=representation' }).catch(() => null);
+    if (!Array.isArray(w)) ok = false;
+  }
+  if (ok && del.length) {
+    const w = await sb('DELETE', 'completed_courses', { query: `?user_id=eq.${uid}&course_code=in.(${del.map(q).join(',')})`,
+      prefer: 'return=representation' }).catch(() => null);
+    if (!Array.isArray(w)) ok = false;
+  }
+  if (add.length || fix.length || del.length) syncBump(P.uid);
+  return ok ? { ok: true, n: pick.length } : { ok: false };
+}
+
+/* ── الخطة: رفع الخطة نفسه بضغطته (planUpload يلقى القراءة ببصمة الملف) ── */
+async function tgfPlan(chatId, p, out, base, file) {
+  const P = Object.assign({ kind: 'plan' }, base);
+  if (out.dup) return sendMsg(chatId, '📄 هالخطة وصلتنا من قبل — شكراً لك 🙏');
+  const nm = ((PLANS_DATA.PLANS[out.major] || {}).ar) || out.major || '';
+  if (out.same) return sendMsg(chatId, `📄 هذي خطة ${esc(nm)} — مطابقة لخطتنا 👍`);
+  const id = tgfPut(Object.assign(P, { file }));
+  return sendMsg(chatId, `📄 هذي خطة <b>${esc(nm)}</b> — لقيت ${planUpN(out.diffs)} عن خطتنا.\n\n`
+    + 'ترسلها لفريقنا يراجعها ويحدّث الخطة؟ (يوصلهم الملف مع اسمك وإيميلك)',
+    kb([[btn('📩 أرسلها لفريقنا', `fip:${id}`)], [btn('✖️ لا', `fix:${id}`)]]));
+}
+
+/* ضغطة «أضفها» · «أرسلها» · «لا» (fia · fip · fix) */
+async function tgfConfirm(cq, ack, act, id) {
+  const chatId = cq.message && cq.message.chat && cq.message.chat.id;
+  /* ضغطة ثانية بعد ما خلصت: ولا شي — ما نغيّر رسالة «✅ انضافت» لـ«انتهت» */
+  if (TGF_DONE.has('p:' + id)) return ack();
+  const P = TGF_PROP.get(id);
+  if (!P || Date.now() - P.at > TGF_TTL) { await ack(); return editMsg(cq, TGF_MSG.gone) }
+  if (String(chatId) !== P.chat) return ack();
+  TGF_DONE.add('p:' + id);
+  await ack();
+  if (act === 'x') { TGF_PROP.delete(id); tgfDone(P, 'closed', P.stats); return editMsg(cq, '✖️ تمام، ما أضفت شي.') }
+  /* الحساب نفسه لسا مربوط بهالمحادثة؟ */
+  const p = await tgfProfile(chatId);
+  if (!p || String(p.id) !== String(P.uid)) { TGF_DONE.delete('p:' + id); return sendMsg(chatId, p === undefined ? TGF_MSG.db : TGF_MSG.gone) }
+  if (P.kind === 'plan' && act === 'p') {
+    const r = await planUpload(P.uid, { media: P.file.media, data: P.file.data, major: null });
+    if (!r || !r.ok) { TGF_DONE.delete('p:' + id); return sendMsg(chatId, '📄 ' + esc((r && r.msg) || TGF_MSG.db)) }
+    TGF_PROP.delete(id);
+    return editMsg(cq, r.dup ? '📄 هالخطة وصلتنا من قبل — شكراً لك 🙏'
+      : '📩 <b>وصل الملف لفريقنا</b> — نراجعه ونحدّث الخطة. شكراً لك 🙏');
+  }
+  if (act !== 'a' || (P.kind !== 'schedule' && P.kind !== 'grades')) return;
+  const r = P.kind === 'schedule' ? await tgfSchedAdd(P) : await tgfGradesAdd(P);
+  if (!r.ok) { TGF_DONE.delete('p:' + id); return sendMsg(chatId, '⚠️ ' + TGF_MSG.db) }
+  TGF_PROP.delete(id);
+  tgfDone(P, 'added', Object.assign({}, P.stats, { added: r.n }));
+  if (P.kind === 'schedule')
+    return editMsg(cq, r.n ? `✅ <b>انضافت ${nOfAr(r.n)} لـ«جدول ${P.slot}»</b> — تلقاها في «جدولي» بالموقع: jadwalik.com`
+      : '⚪ كلها موجودة في جدولك أصلاً.');
+  return editMsg(cq, r.n ? `✅ <b>انضافت ${nOfAr(r.n)} لـ«📋 خطتي» بدرجاتها</b> — معدلك والمقترح اتحدّثوا: jadwalik.com`
+    : '⚪ كلها موجودة في خطتك أصلاً.');
+}
+/* ═══ نهاية البوت يقرأ الملفات ═══ */
 
 /* ═══ تقييم المساعد بعد المحادثة ═══
    طلب محمد (١٨ نوفمبر ٢٠٢٦): «ودي الي يستعمل المساعد يجيه تقييم سريع بعد المحادثه». كان يعرف كم سأل الطالب
@@ -14769,6 +15291,13 @@ const server = http.createServer(async (req, res) => {
         return send(200, { on: FINALS_ON });
       }
 
+      /* الخطط المنشورة (الدفعة د): GET = القائمة من القاعدة · POST {major, def} الافتراضية · {major, remove} الشيل */
+      if (act === 'plans-pub') {
+        const r = req.method === 'POST' ? await pubAdmin(await readBody(req))
+          : ((await pubLoad()) ? { plans: pubBrief() } : { error: 'القاعدة ما ردّت — جرّب بعد شوي' });
+        return send(r.error ? 503 : 200, r);
+      }
+
       /* إعلان فوق الموقع (فوق — SITE_NOTICE). on:false = «أطفه»: نصّه يبقى للوحة */
       if (act === 'site-notice') {
         if (req.method === 'POST') {
@@ -15095,6 +15624,17 @@ const server = http.createServer(async (req, res) => {
       importLog({ ev, stage: 'read', user: user.id, kind, src, outcome: 'error', rows: 0, skipped: 0, cost: 0 });
       res.writeHead(500); res.end(JSON.stringify({ ok: false, why: 'error', ev }));
     }
+    return;
+  }
+
+  /* البوت كتب في جدوله أو درجاته (الدفعة ج)؟ رقم يزيد مع كل كتابة — الصفحة اللي يرجع لها تسحب من حسابه لو تغيّر.
+     من الذاكرة بلا قراءة قاعدة: يسألها كل ما رجع للصفحة */
+  if (parsed.pathname === '/api/me/sync') {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-store');
+    const user = await sbAuthUser(bearerOf(req));
+    if (!user) { res.writeHead(401); res.end(JSON.stringify({ ok: false, why: 'signin' })); return }
+    res.writeHead(200); res.end(JSON.stringify({ ok: true, v: SYNC_V.get(String(user.id)) || 0 }));
     return;
   }
 
@@ -15696,6 +16236,7 @@ server.listen(PORT, () => {
   tgHookSecure().catch(e => console.log('webhook: ' + (e && e.message)));
   setInterval(() => {
     if (!TG_HOOK.ready) tgHookSecure().catch(() => {});
+    pubLoad().catch(() => {});
   }, 10 * 60 * 1000);
 
   /* الاستعادة أولاً، ثم نسمح بالكتابة — وإلا ضاعفنا ما استعدناه */
@@ -15704,6 +16245,8 @@ server.listen(PORT, () => {
       await restoreState();
       await restoreEvents();
       await snapRestore().catch(() => {});
+      /* «الخطة الجديدة» المنشورة من ملف اعتمده محمد (الدفعة د) — والبيئة الثانية تلقطها كل ١٠ دقائق */
+      await pubLoad().catch(() => {});
     } catch (e) {
       console.log('الاستعادة فشلت (نكمل بذاكرة فاضية): ' + e.message);
     } finally {

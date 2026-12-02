@@ -3909,27 +3909,11 @@ function giReview(r){
   GI.gpa=r.gpa||''; GI.skipped=Number(r.skipped)||0;
   /* الاختياريات (الدفعة ب): مادة مو في الخطة تعبّي خانة اختياري — اللي يسمّيها الكشف (أو اختياري تقني من خطتنا)
      مختارة، والتخمين من رمزها بلا اختيار (قرار محمد). التوزيع كله في PlanLogic.electiveFill */
-  const fill=PlanLogic.electiveFill(planCtx(),r.rows||[],EL_FILL);
+  /* المراجعة نفسها في المشترك (PlanLogic.gradesReview) — البوت يحسبها بنفس الدالة */
+  GI.rows=PlanLogic.gradesReview(planCtx(),r.rows||[],EL_FILL);
+  /* الخانة فيها نفس المادة من قبل (جهاز ثاني مثلاً): نعرف بأي مادة — للعرض */
   let pinned=0;
-  GI.rows=(r.rows||[]).map((x,k)=>{
-    const code=String(x.code||''), grade=String(x.grade||'');
-    const pc=findPlanCourse(code), f=!pc&&fill[k];
-    if(f&&f.slot){
-      const done=completed.includes(f.slot), had=grades[f.slot]||'';
-      const same=done&&had===grade;
-      /* الخانة فيها نفس المادة من قبل (جهاز ثاني مثلاً): نعرف بأي مادة — للعرض */
-      if(same&&f.kind!=='guess'&&EL_FILL[f.slot]!==code){ EL_FILL[f.slot]=code; pinned++ }
-      return {code,grade,name:'',inPlan:true,slot:f.slot,slotName:(findPlanCourse(f.slot)||{}).n||f.slot,
-        el:f.kind,done,had,same,pick:f.kind!=='guess'&&!same};
-    }
-    /* الاختياري التقني بالرمز (tech) يدخل المعدل مثل «خطتي» (calcGPA) — هنا لما خاناته كلها راحت لغيره */
-    const tech=!pc&&!!TECH_ELECTIVES[code];
-    const inPlan=!!(pc||tech);
-    const done=completed.includes(code), had=grades[code]||'';
-    const same=done&&had===grade;
-    const over=f&&f.over?((findPlanCourse(f.over)||{}).n||f.over):'';
-    return {code,grade,name:pc?pc.n:'',inPlan,tech,done,had,same,pick:inPlan&&!same,over};
-  });
+  GI.rows.forEach(x=>{ if(x.slot&&x.same&&x.el!=='guess'&&EL_FILL[x.slot]!==x.code){ EL_FILL[x.slot]=x.code; pinned++ } });
   if(pinned)save('pmu_el_fill',EL_FILL);
   const out=GI.rows.filter(x=>!x.inPlan);
   /* مواد التحضيري والتحضيري مطفي: مكانها مستويات التحضيري في خطته */
@@ -4015,19 +3999,10 @@ function giAdd(){
   const ar=LANG==='ar';
   const pick=GI.rows.filter(x=>x.pick&&!x.same&&x.inPlan);
   if(!pick.length)return;
-  pick.forEach(x=>{
-    if(x.slot){
-      /* خانة الاختياري تاخذ الدرجة — المعدل والساعات يحسبونها مرة */
-      if(!completed.includes(x.slot))completed.push(x.slot);
-      grades[x.slot]=x.grade;
-      EL_FILL[x.slot]=x.code;
-      /* اختياري تقني انضاف برمزه في استيراد قبل: ينتقل لخانته — وإلا انحسب في المعدل مرتين */
-      const k=completed.indexOf(x.code);
-      if(k>-1){ completed.splice(k,1); delete grades[x.code] }
-      return;
-    }
-    if(!completed.includes(x.code))completed.push(x.code); grades[x.code]=x.grade;
-  });
+  /* نفس إضافة البوت (PlanLogic.gradesApply): الخانة تاخذ درجة مادتها، والتقني المحفوظ برمزه ينتقل لخانته */
+  const st=PlanLogic.gradesApply(completed,grades,pick);
+  completed=st.completed; grades=st.grades;
+  pick.forEach(x=>{ if(x.slot)EL_FILL[x.slot]=x.code });
   PLAN_FLASH=new Set(pick.map(x=>x.slot||x.code));
   save('pmu_completed',completed); save('pmu_grades',grades); save('pmu_el_fill',EL_FILL); pushCompleted();
   giLog('added',{added:pick.length});
@@ -6702,7 +6677,7 @@ function renderFinals(){
    وحدة (الداكنة تاكل الحبر). ونص الرسالة فيه **رابط دعوته** لو عنده كود (`inviteLink` — نفس «ادعُ صديقك»).
    **الصورة تنرسم أول ما يفتح اللوح، ونسخة الطباعة بعدها**: المشاركة والطباعة في سفاري لازم تطلعان من الضغطة نفسها،
    ولو انتظرنا الرسم بعدها يرفضها. */
-let FS={theme:'',dataUrl:'',url:'',file:null,gen:0,pgen:0,purl:'',printReady:false,printing:false};
+let FS={theme:'',dataUrl:'',url:'',file:null,gen:0,pgen:0,purl:'',pblob:null,printReady:false,printing:false};
 const FS_PAL={
   dark:{bg1:'#121a33',bg2:'#080b12',glow:'rgba(61,111,255,.22)',card:'#131928',line:'#253050',tile:'#0e1424',
         text:'#e2e8f8',text2:'#a7b1cf',text3:'#7d89b1',accent:'#5b84ff',logo:'#3d6fff'},
@@ -6999,7 +6974,7 @@ async function fsPrep(){
   let r=null;
   try{ r=await fsRender('light',2) }catch(e){}
   if(pg!==FS.pgen||!r||!r.blob)return;
-  FS.purl=URL.createObjectURL(r.blob);
+  FS.purl=URL.createObjectURL(r.blob); FS.pblob=r.blob;
   box.innerHTML=`<img alt="" src="${FS.purl}">`;
   const img=box.querySelector('img');
   try{ if(img.decode)await img.decode() }catch(e){}
@@ -7010,6 +6985,7 @@ function fsPrintClear(){
   const box=document.getElementById('finPrint');
   if(box)box.innerHTML='';
   if(FS.purl){ try{ URL.revokeObjectURL(FS.purl) }catch(e){} FS.purl='' }
+  FS.pblob=null;
 }
 function fsPrint(){
   const box=document.getElementById('finPrint');
@@ -7018,11 +6994,23 @@ function fsPrint(){
     if(FS.dataUrl&&!FS.printReady)fsPrep();
     return;
   }
+  /* التطبيق المثبّت في الآيفون ما يطبع (printBlocked) — الصورة الفاتحة لقائمة المشاركة، وفيها «طباعة» */
+  if(printBlocked()){ fsPrintShare(); return }
   FS.printing=true;
   closeFinShare();
   document.documentElement.classList.add('fin-printing');
   window.addEventListener('afterprint',fsPrintDone,{once:true});
+  /* متصفح داخل تطبيق في الآيفون ما بدأ الطباعة ⇒ نرجّع اللوح وأزراره */
+  printWatch(()=>{ if(!FS.printing)return; fsPrintDone(); openFinShare();
+    showToast(LANG==='ar'?'الطباعة ما فتحت هنا — «📤 شارك الصورة» واختر «طباعة»، أو احفظها':'Printing didn’t open here — use “📤 Share image” and choose Print, or save it','warn') });
   window.print();
+}
+async function fsPrintShare(){
+  const f=FS.pblob?new File([FS.pblob],fsName(),{type:'image/png'}):FS.file;
+  if(!f||!fsCanShare()){ fsSave(); return }       /* بلا مشاركة في الجهاز: نحفظها */
+  showToast(LANG==='ar'?'اختر «طباعة» من القائمة':'Choose “Print” from the menu','ok');
+  try{ await navigator.share({files:[f]}) }
+  catch(e){ if(e&&e.name==='AbortError')return; fsSave() }
 }
 function fsPrintDone(){
   document.documentElement.classList.remove('fin-printing');
@@ -7036,6 +7024,7 @@ function refreshFinalsIfOpen(){
 }
 
 /* ===== ورقة الطباعة — شبكة أسبوعية ===== */
+let PS_LAST=null;          /* آخر حساب للورقة — صورة الجدول (psDraw) ترسم منه */
 const PS_COLORS=[
   ['#b8442e','#fbeeeb'],['#1f6f8b','#eaf3f6'],['#7a5a1f','#f8f2e5'],
   ['#4a4a8f','#eeeef8'],['#2f6b46','#eaf3ed'],['#8f3f6b','#f9edf4'],
@@ -7089,7 +7078,8 @@ function buildPrintSheet(clashSet){
   for(let m=lo;m<hi;m+=60)
     hours+=`<div class="ps-hour" style="grid-row:${rowOf(m)}">${fmtTime(m)}</div>`;
 
-  /* بناء أعمدة الأيام */
+  /* بناء أعمدة الأيام — وكل يوم بمساراته لصورة الجدول (psDraw: نفس الحساب) */
+  const byDay={};
   const dayCols=cols.map((day,idx)=>{
     const items=timed.filter(o=>o.ds.includes(day))
       .map(o=>({o,r1:rowOf(o.tm.start),r2:rowOf(o.tm.end)}))
@@ -7104,6 +7094,7 @@ function buildPrintSheet(clashSet){
       lanes[L].push(it);it.lane=L+1;
     });
     const nLanes=Math.max(1,lanes.length);
+    byDay[day]={items,n:nLanes};
 
     const blocks=items.map(it=>{
       const c=it.o.c,col=colorOf[c.courseCode],
@@ -7244,6 +7235,26 @@ function buildPrintSheet(clashSet){
     new Date().toLocaleDateString(LANG==='ar'?'ar-u-ca-gregory-nu-latn':'en-GB',{day:'numeric',month:'short',year:'numeric'})}</span></div>`;
 
   el.innerHTML=head+grid+legend+table+crns+note+warn+finals+foot;
+  PS_LAST={cols,lo,hi,byDay,colorOf,untimed,termName,clashes,clashSet,
+    term:(termSel&&termSel.value)||serverTerm()};
+}
+
+/* ═══ الطباعة في الآيفون — لقاها محمد (٢ ديسمبر ٢٠٢٦: «زر اطبع ما يشتغل اضغطه ما يصير شي») ═══
+   التطبيق المثبّت على الشاشة الرئيسية (navigator.standalone) يتجاهل window.print(): لا لوح طباعة ولا حدث، فالزر «ما يسوي
+   شي». بداله صورة الجدول (psDraw — فاتحة مثل الورقة ومن نفس حسابها PS_LAST) في لوح بزر «📤 شارك أو اطبع»: قائمة المشاركة
+   في الآيفون فيها «طباعة». وفي سفاري الطباعة من الضغطة نفسها (كانت بعد مؤقّت — والطباعة لازم تطلع من الضغطة)، والمتصفح
+   داخل تطبيق ثاني (تيليغرام) يتجاهلها كذلك: آيفون وما بدأت الطباعة (beforeprint) خلال ثانيتين ⇒ نفس اللوح. */
+function printBlocked(){ try{ return navigator.standalone===true }catch(e){ return false } }
+function iosDevice(){
+  try{ return /iP(hone|ad|od)/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1) }
+  catch(e){ return false }
+}
+function printWatch(fallback){
+  if(!iosDevice())return;
+  let fired=false;
+  const on=()=>{ fired=true };
+  window.addEventListener('beforeprint',on,{once:true});
+  setTimeout(()=>{ window.removeEventListener('beforeprint',on); if(!fired)fallback() },2000);
 }
 
 function printSchedule(){
@@ -7253,7 +7264,261 @@ function printSchedule(){
   }
   renderSchedule();                 // يضمن أن الورقة محدّثة قبل الطباعة
   if(document.documentElement.classList.contains('fin-printing'))fsPrintDone();   /* «🖨️ اطبعها» من لوح الاختبارات لو ما انشال */
-  setTimeout(()=>window.print(),60);
+  if(printBlocked()){ openPrintImg(); return }        /* التطبيق المثبّت في الآيفون ما يطبع — صورة الجدول */
+  printWatch(openPrintImg);
+  window.print();                   /* من الضغطة نفسها — بعد مؤقّت ما تفتح */
+}
+
+/* ── صورة الجدول للطباعة والمشاركة (اللوح) ── */
+let PI={gen:0,url:'',dataUrl:'',file:null};
+function psModel(){
+  const L=PS_LAST;
+  if(!L||!schedule.length)return null;
+  const ar=LANG==='ar';
+  return Object.assign({},L,{ar,
+    crns:schedule.filter((c,i,a)=>!c.crn||a.findIndex(z=>z.crn===c.crn)===i),     /* المحاضرة والمعمل بنفس CRN: رقم واحد */
+    list:[...schedule].sort((a,b)=>String(a.courseCode).localeCompare(String(b.courseCode))),
+    courses:schedCourses(), credits:scheduleCredits(),
+    date:new Date().toLocaleDateString(ar?'ar-u-ca-gregory-nu-latn':'en-GB',{day:'numeric',month:'short',year:'numeric'})});
+}
+function openPrintImg(){
+  if(!schedule.length)return;
+  let ov=document.getElementById('piOv');
+  if(!ov){
+    ov=document.createElement('div');
+    ov.className='guide-overlay'; ov.id='piOv';
+    ov.onclick=e=>{ if(e.target===ov)closePrintImg() };
+    ov.innerHTML='<div class="guide-sheet" id="piSheet"></div>';
+    document.body.appendChild(ov);
+  }
+  if(typeof closeGuide==='function')closeGuide();
+  if(fsOpen())closeFinShare();
+  PI.dataUrl=''; PI.file=null;
+  ov.classList.add('open');
+  document.body.style.overflow='hidden';
+  piPaint(); piBuild();
+}
+function piOpen(){ const ov=document.getElementById('piOv'); return !!(ov&&ov.classList.contains('open')) }
+function closePrintImg(){
+  const ov=document.getElementById('piOv');
+  if(ov)ov.classList.remove('open');
+  document.body.style.overflow='';
+}
+function piPaint(){
+  const el=document.getElementById('piSheet');
+  if(!el)return;
+  const ar=LANG==='ar', share=fsCanShare(), app=printBlocked();
+  el.innerHTML=`<div class="guide-grip"></div>
+    <div class="guide-head"><h2>${ar?'🖨️ اطبع جدولك':'🖨️ Print your schedule'}</h2>
+      <button class="guide-close" onclick="closePrintImg()" aria-label="${ar?'إغلاق':'Close'}">✕</button></div>
+    <div class="fs-sub">${app
+      ?(ar?'التطبيق المثبّت على الآيفون ما يفتح الطباعة، فجهّزنا جدولك صورة.':'The iPhone home-screen app can’t open printing, so here is your schedule as an image.')
+      :(ar?'الطباعة ما فتحت هنا، فجهّزنا جدولك صورة.':'Printing didn’t open here, so here is your schedule as an image.')} ${share
+      ?(ar?'اضغط «📤 شارك أو اطبع» واختر <b>«طباعة»</b> من القائمة.':'Tap “📤 Share or print” and choose <b>Print</b>.')
+      :(ar?'احفظها واطبعها من «الصور».':'Save it and print it from Photos.')}</div>
+    <div class="fs-prev" id="piPrev">${PI.dataUrl?piImgHtml():'<div class="fin-spin"></div>'}</div>
+    <div class="fs-hint">${ar?'وتقدر تضغط مطوّلاً على الصورة وتحفظها في الصور.':'You can also long-press the image to save it to Photos.'}</div>
+    <div class="fs-btns">
+      ${share?`<button class="fs-b pri" id="piShareBtn" onclick="piShare()">${ar?'📤 شارك أو اطبع':'📤 Share or print'}</button>`:''}
+      <button class="fs-b${share?'':' pri'}" id="piSaveBtn" onclick="piSave()">${ar?'⬇️ احفظ الصورة':'⬇️ Save image'}</button>
+    </div>
+    ${app?`<div class="fs-note">${ar?'أو افتح <b dir="ltr">jadwalik.com</b> في سفاري وسجّل دخولك — الطباعة هناك تفتح على طول.'
+      :'Or open <b>jadwalik.com</b> in Safari and sign in — printing opens right away there.'}</div>`:''}`;
+}
+function piImgHtml(){ return `<img id="piImg" src="${PI.dataUrl}" alt="${LANG==='ar'?'صورة جدولك':'Your schedule image'}">` }
+function piName(){ return 'jadwalik-schedule-'+((PS_LAST&&PS_LAST.term)||serverTerm())+'.png' }
+async function piBuild(){
+  const gen=++PI.gen;
+  let r=null;
+  try{
+    await fsFonts();
+    const m=gen===PI.gen?psModel():null;
+    if(m){
+      const cv=psDraw(m,1.5);
+      const blob=await new Promise(z=>{ try{ cv.toBlob(z,'image/png') }catch(e){ z(null) } });
+      r={blob,dataUrl:cv.toDataURL('image/png')};
+    }
+  }catch(e){}
+  if(gen!==PI.gen)return;
+  const box=document.getElementById('piPrev');
+  if(!r||!r.blob){
+    if(box)box.innerHTML=`<div class="fin-empty">${LANG==='ar'?'ما قدرنا نرسم الصورة — صوّر الشاشة من «جدولي»':'Could not draw the image — take a screenshot of My Schedule'}</div>`;
+    return;
+  }
+  if(PI.url)try{ URL.revokeObjectURL(PI.url) }catch(e){}
+  PI.dataUrl=r.dataUrl; PI.url=URL.createObjectURL(r.blob);
+  PI.file=new File([r.blob],piName(),{type:'image/png'});
+  if(box)box.innerHTML=piImgHtml();
+}
+/* المشاركة بالصورة وحدها (بلا نص): قائمة الآيفون فيها «طباعة» للصورة */
+async function piShare(){
+  const ar=LANG==='ar';
+  if(!PI.file){ showToast(ar?'الصورة تجهز — ثانية وجرّب':'The image is still drawing — try again in a second','warn'); return }
+  try{
+    await navigator.share({files:[PI.file]});
+  }catch(e){
+    if(e&&e.name==='AbortError')return;          /* قفل قائمة المشاركة */
+    piSave();                                     /* الجهاز رفضها ⇒ نحفظها له */
+  }
+}
+function piSave(){
+  const ar=LANG==='ar';
+  if(!PI.url){ showToast(ar?'الصورة تجهز — ثانية وجرّب':'The image is still drawing — try again in a second','warn'); return }
+  const a=document.createElement('a');
+  a.href=PI.url; a.download=piName(); a.rel='noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  showToast(ar?'⬇️ نزلت الصورة':'⬇️ Image downloaded','ok');
+}
+
+/* الرسم: ورقة بيضاء (للحبر) — الترويسة · الشبكة الأسبوعية بألوان الورقة · أرقام التسجيل · المواد · التذييل */
+const PS_W=1240, PS_PAD=56, PS_HH=80, PS_GUT=82, PS_DAYH=60, PS_ROW=70, PS_CHIP=48;
+const PS_DAY_AR={U:'أحد',M:'اثنين',T:'ثلاثاء',W:'أربعاء',R:'خميس',F:'جمعة',S:'سبت'};
+function psDraw(m,want){
+  const W=PS_W, PAD=PS_PAD, rtl=m.ar, P=FS_PAL.light, CW=W-2*PAD, NEUT=['#5b6472','#f2f4f7'];
+  const F=(wt,px,mono)=>`${wt} ${px}px ${mono?FS_MONO:FS_SANS}`;
+  const txt=v=>decodeEnt(String(v==null?'':v)).replace(/\s+/g,' ').trim();
+  const colOf=c=>m.colorOf[c.courseCode]||NEUT;
+  /* أرقام التسجيل: شرائح تلتف — تنقاس قبل الرسم عشان الطول */
+  const mx=document.createElement('canvas').getContext('2d');
+  const tw=(s,font)=>{ mx.font=font; return mx.measureText(String(s)).width };
+  const chips=m.crns.map(c=>{
+    const a=String(c.crn||''), b=`${txt(c.courseCode)} §${txt(c.section)}`;
+    return {a,b,col:colOf(c),w:Math.min(CW,Math.ceil(tw(a,F(500,20,true))+tw(b,F(600,17))+52))};
+  });
+  let cur=0, rowsN=chips.length?1:0;
+  chips.forEach(ch=>{ if(cur&&cur+ch.w>CW){ rowsN++; cur=0 } ch.row=rowsN-1; ch.off=cur; cur+=ch.w+12 });
+  const hours=Math.max(1,(m.hi-m.lo)/60), gridH=PS_DAYH+hours*PS_HH;
+  const HEAD=268, GAP=40, TITLE=46, FOOT=124;
+  const crnH=chips.length?TITLE+rowsN*PS_CHIP+(rowsN-1)*12+GAP:0;
+  const listH=TITLE+m.list.length*PS_ROW, noteH=m.untimed.length?52:0;
+  const H=Math.round(HEAD+gridH+GAP+crnH+listH+noteH+GAP+FOOT);
+  /* سفاري القديم يرفض canvas فوق ١٦ مليون بكسل */
+  const scale=Math.max(1,Math.min(want||1,Math.sqrt(16e6/(W*H))));
+  const cv=document.createElement('canvas');
+  cv.width=Math.round(W*scale); cv.height=Math.round(H*scale);
+  const x=cv.getContext('2d');
+  x.scale(scale,scale);
+  x.textBaseline='alphabetic';
+  const RX=(off,w)=>rtl?W-off-w:off;            /* صندوق على بُعد off من بداية السطر (اليمين بالعربي) */
+  const SX=off=>rtl?W-off:off, SA=rtl?'right':'left', EA=rtl?'left':'right';
+  const T=(str,px,y,o)=>{
+    x.font=o.font; x.fillStyle=o.color; x.direction=o.dir||(rtl?'rtl':'ltr'); x.textAlign=o.align||SA;
+    const s=fsFit(x,str,o.max||W);
+    x.fillText(s,px,y);
+    return x.measureText(s).width;
+  };
+
+  x.fillStyle='#ffffff'; x.fillRect(0,0,W,H);
+
+  /* الترويسة */
+  fsRound(x,RX(PAD,52),48,52,52,14); x.fillStyle=P.logo; x.fill();
+  x.font=F(400,26); x.direction='ltr'; x.textAlign='center'; x.fillStyle='#fff';
+  x.fillText('🎓',RX(PAD,52)+26,84);
+  T('Jadwalik',SX(PAD+66),74,{font:F(700,26),color:P.text,dir:'ltr'});
+  T('PMU',SX(PAD+66),98,{font:F(500,16,true),color:P.text3,dir:'ltr'});
+  T(rtl?'الجدول الدراسي':'Class Schedule',SX(PAD),170,{font:F(700,42),color:P.text,max:CW});
+  T('Prince Mohammad Bin Fahd University'+(m.termName?' · '+txt(m.termName):''),SX(PAD),208,{font:F(500,20),color:P.text2,max:CW});
+  const bad=m.clashes!=='0';
+  T([nOf(m.courses,'course'),nOf(m.credits,'hr'),bad?`⚠ ${m.clashes} ${t('clashes')}`:(rtl?'بلا تعارض':'No conflicts')].join('  ·  '),
+    SX(PAD),244,{font:F(600,20),color:bad?'#c62828':P.accent,max:CW});
+
+  /* الشبكة: عمود الساعات في بداية السطر، والأيام بعده */
+  const top=HEAD, n=m.cols.length, gx=PAD+PS_GUT, dw=(CW-PS_GUT)/n, g0=top+PS_DAYH;
+  x.fillStyle=P.tile; x.fillRect(PAD,top,CW,PS_DAYH);
+  m.cols.forEach((d,i)=>{
+    const c0=RX(gx+i*dw,dw)+dw/2;
+    x.textAlign='center';
+    x.font=F(700,20); x.fillStyle=P.text; x.direction=rtl?'rtl':'ltr';
+    x.fillText(fsFit(x,(t('days')||{})[d]||d,dw-10),c0,top+28);
+    x.font=F(500,13,true); x.fillStyle=P.text3; x.direction='ltr';
+    x.fillText(PS_EN[d]||d,c0,top+48);
+  });
+  for(let mm=m.lo;mm<=m.hi;mm+=60){
+    const y=g0+(mm-m.lo)/60*PS_HH;
+    x.fillStyle=P.line; x.fillRect(RX(gx,n*dw),y-0.75,n*dw,1.5);
+    if(mm<m.hi)T(fmtTime(mm),SX(PAD+10),y+22,{font:F(500,16,true),color:P.text3,dir:'ltr'});
+  }
+  for(let i=1;i<n;i++){ x.fillStyle=P.line; x.fillRect(SX(gx+i*dw)-0.75,top,1.5,gridH) }
+  x.fillStyle=P.line; x.fillRect(SX(gx)-0.75,top,1.5,gridH);
+  x.lineWidth=1.5; x.strokeStyle=P.line; x.strokeRect(PAD,top,CW,gridH);
+  m.cols.forEach((d,i)=>{
+    const B=m.byDay[d];
+    if(!B)return;
+    const lw=dw/B.n;
+    B.items.forEach(it=>{
+      const c=it.o.c, col=colOf(c), st=it.o.tm.start, en=it.o.tm.end;
+      const by=g0+(st-m.lo)/60*PS_HH+2, bh=Math.max(18,(en-st)/60*PS_HH-4);
+      const bw=lw-6, bx=RX(gx+i*dw+(it.lane-1)*lw+3,bw);
+      x.save(); fsRound(x,bx,by,bw,bh,9); x.clip();
+      x.fillStyle=col[1]; x.fillRect(bx,by,bw,bh);
+      x.fillStyle=col[0]; x.fillRect(rtl?bx+bw-5:bx,by,5,bh);
+      x.restore();
+      const clash=!!(m.clashSet&&m.clashSet.has(c.crn));
+      fsRound(x,bx,by,bw,bh,9); x.lineWidth=clash?3:1.2; x.strokeStyle=clash?'#d32f2f':col[0]+'59'; x.stroke();
+      const ix=rtl?bx+bw-14:bx+14, mw=bw-24;
+      let ly=by+22;
+      for(const [s,f,cl] of [[`${txt(c.courseCode)} §${txt(c.section)}`,F(700,16),col[0]],
+          [fmtTime(st)+'–'+fmtTime(en),F(500,13,true),P.text2],[txt(c.room),F(500,13),P.text2],
+          [c.instructor?shortName(txt(c.instructor)):'',F(500,13),P.text2]]){
+        if(ly>by+bh-6)break;
+        if(!s)continue;
+        T(s,ix,ly,{font:f,color:cl,dir:'ltr',max:mw});
+        ly+=19;
+      }
+    });
+  });
+
+  /* أرقام التسجيل */
+  let y=g0+hours*PS_HH+GAP;
+  if(chips.length){
+    T(rtl?'أرقام التسجيل (CRN)':'Registration numbers (CRN)',SX(PAD),y+26,{font:F(700,22),color:P.text});
+    const c0=y+TITLE;
+    chips.forEach(ch=>{
+      const cy=c0+ch.row*(PS_CHIP+12), bx=RX(PAD+ch.off,ch.w);
+      x.save(); fsRound(x,bx,cy,ch.w,PS_CHIP,10); x.clip();
+      x.fillStyle=ch.col[1]; x.fillRect(bx,cy,ch.w,PS_CHIP);
+      x.fillStyle=ch.col[0]; x.fillRect(rtl?bx+ch.w-5:bx,cy,5,PS_CHIP);
+      x.restore();
+      const aw=T(ch.a,rtl?bx+ch.w-18:bx+18,cy+31,{font:F(500,20,true),color:P.text,dir:'ltr'});
+      T(ch.b,rtl?bx+ch.w-32-aw:bx+32+aw,cy+31,{font:F(600,17),color:ch.col[0],dir:'ltr',max:Math.max(20,ch.w-aw-50)});
+    });
+    y+=crnH;
+  }
+
+  /* المواد بالتفصيل */
+  T(rtl?'المواد':'Courses',SX(PAD),y+26,{font:F(700,22),color:P.text});
+  y+=TITLE;
+  m.list.forEach((c,i)=>{
+    const col=colOf(c), ry=y+i*PS_ROW;
+    if(i){ x.fillStyle=P.line; x.fillRect(PAD,ry,CW,1) }
+    fsRound(x,RX(PAD,6),ry+14,6,PS_ROW-28,3); x.fillStyle=col[0]; x.fill();
+    const w1=T(`${txt(c.courseCode)} §${txt(c.section)}`,SX(PAD+20),ry+30,{font:F(700,19),color:col[0],dir:'ltr'});
+    T(txt(c.courseTitle),SX(PAD+34+w1),ry+30,{font:F(500,18),color:P.text,dir:'ltr',max:Math.max(40,CW-34-w1)});
+    const ds=parseDays(c.courseDate).map(d=>rtl?PS_DAY_AR[d]:PS_EN[d]).join('·'), tm=parseTime(c.courseTiming);
+    /* سطر التفاصيل قطعة قطعة من بداية السطر، كل وحدة باتجاهها: نص واحد مخلوط يقلب الوقت (09:15–08:00) —
+       الأرقام بعد كلمة عربية تنعامل أرقاماً عربية فتترتّب من اليمين */
+    let off=PAD+20, room=CW-20;
+    [{s:ds,ar:rtl},{s:tm?fmtTime(tm.start)+'–'+fmtTime(tm.end):''},{s:txt(c.room)},{s:txt(c.instructor)}].filter(z=>z.s).forEach((z,k,a)=>{
+      if(room<40)return;
+      const w=T(z.s,SX(off),ry+56,{font:F(500,16),color:P.text2,dir:z.ar?'rtl':'ltr',max:room});
+      off+=w; room-=w;
+      if(k<a.length-1){ const g=T('  ·  ',SX(off),ry+56,{font:F(500,16),color:P.text3,dir:'ltr'}); off+=g; room-=g }
+    });
+  });
+  y+=m.list.length*PS_ROW;
+  if(m.untimed.length){
+    T((rtl?'بدون وقت محدد: ':'No fixed time: ')+m.untimed.map(c=>`${txt(c.courseCode)} §${txt(c.section)}`).join(' · '),
+      SX(PAD),y+34,{font:F(500,17),color:P.text2,max:CW});
+    y+=noteH;
+  }
+
+  /* التذييل — اسم موقعنا */
+  y+=GAP;
+  x.fillStyle=P.line; x.fillRect(PAD,y,CW,2);
+  T('jadwalik.com',SX(PAD),y+50,{font:F(700,28),color:P.accent,dir:'ltr'});
+  T(m.date,SX(W-PAD),y+50,{font:F(500,17),color:P.text3,align:EA});
+  T(rtl?'جدولك وخطتك واختباراتك — في مكان واحد':'Your schedule, plan and exams — in one place',SX(PAD),y+88,{font:F(500,18),color:P.text2,max:CW});
+  return cv;
 }
 
 /* اختصار اسم الدكتور عشان يدخل بالخانة */
@@ -7420,7 +7685,7 @@ function renderPlan(){
   const row=(c,crit)=>`<div class="sug-item${c.el?'':' tappable'}"${
       c.el?'':` onclick="searchSuggested('${c.c}')"`}>
     <span class="sug-code">${c.c}</span>
-    <span class="sug-name"><bdi>${c.n}</bdi>${
+    <span class="sug-name"><bdi>${escapeHtml(c.n)}</bdi>${
       c.retake?`<span class="sug-badge retake">${t('retakeBadge')}</span>`
       :(crit&&c.unlocks>0)?`<span class="sug-badge">${unlockLabel(c.unlocks)}</span>`:''}${
       offerBadge(c.c)}${nowBadge(c.c)}</span>
@@ -7530,7 +7795,7 @@ function renderPlan(){
           <button class="pc-check" onclick="toggleDone('${c.c}')">✓</button>
           <div class="pc-info${tap?' tappable':''}"${tap?` onclick="searchSuggested('${c.c}')"`:''}>
           <div class="pc-code">${c.c}${hrs}${nowBadge(c.c)}</div>
-          <div class="pc-name"><bdi>${c.n}</bdi></div>${c.el&&d&&EL_FILL[c.c]?`<div class="pc-fill">${
+          <div class="pc-name"><bdi>${escapeHtml(c.n)}</bdi></div>${c.el&&d&&EL_FILL[c.c]?`<div class="pc-fill">${
             LANG==='ar'?'عبّيتها بمادة ':'Filled with '}<bdi>${escapeHtml(EL_FILL[c.c])}</bdi></div>`:''}${adm}${off}${pre}${req}</div>
           ${gradeSel}</div>`;
       }).join('')}</div></div>`;
@@ -7704,6 +7969,22 @@ function enforceSlotAndRedraw(){
 let ACCOUNT=null, ACCOUNT_AT=0, ACCOUNT_LOADING=null;
 /* anon: يسمح بالنداء بلا جلسة — للمساعد وحده. بقية /api/me/* تبقى
    تحتاج رمزاً، والسيرفر يرفضها بلا رمز كما هي. */
+/* ═══ البوت كتب في حسابه (الدفعة ج — «يقرأها ويضيف من البوت») ═══
+   الصفحة تكتب جدوله ودرجاته بالفرق عن نسختها (writeSchedule · writeCompleted): صفحة مفتوحة من قبل ما تعرف
+   اللي أضافه البوت، فأول تعديل منها يمسحه. السيرفر يعدّ كتابات البوت لكل طالب (/api/me/sync — من الذاكرة)،
+   والصفحة تسأل أول ما يرجع لها: تغيّر الرقم ⇒ نسحب من حسابه (pullCloud) ونرسم */
+let SYNC_SEEN=null;
+async function botSyncCheck(){
+  if(!USER)return false;
+  let r=null;
+  try{ r=await meFetch('/api/me/sync','GET') }catch(e){ return false }
+  if(!r||!r.ok||typeof r.v!=='number')return false;
+  const was=SYNC_SEEN; SYNC_SEEN=r.v;
+  if(was===null||was===r.v)return false;
+  await pullCloud();
+  try{ renderPlan(); enforceSlotAndRedraw(); renderSchedule(); if(CUR_TAB==='today'){TODAY_HTML='';renderToday()} }catch(e){}
+  return true;
+}
 async function meFetch(path,method,body,anon){
   const {data}=await sb.auth.getSession();
   const tok=data&&data.session&&data.session.access_token;
@@ -8944,6 +9225,8 @@ async function resumeSync(){
       await refreshProfile();
     }
     await loadMonitored();
+    /* البوت أضاف لجدوله أو درجاته وهالصفحة مفتوحة من قبل؟ نسحب من حسابه (الدفعة ج) */
+    try{ await botSyncCheck() }catch(e){}
     /* تغيّرات الجامعة على جدوله — قراءة ودمج حقول فقط، بلا استبدال */
     try{ await syncSchedChanges() }catch(e){}
     /* بصمة النسخة: المثبَّت قد يكون على بناء قديم من أيام */
@@ -12103,6 +12386,7 @@ function redrawTodayAfterAuth(){
       ?'🚨 عشان تفعّل التنبيه الطارئ: سجّل دخولك بنفس حساب قوقل اللي دفعت منه — وبعدها نفتح لك «تفعيل».\nفتحت الرابط من تلقرام وما زبط الدخول؟ افتح jadwalik.com في Safari.'
       :'🚨 To enable urgent alerts: sign in with the Google account you paid with — then we open «Enable».\nOpened this from Telegram and sign-in fails? Open jadwalik.com in Safari.') }catch(e){} }
   if(USER){await pullCloud();setAuthUI();renderPlan();enforceSlotAndRedraw();redrawTodayAfterAuth();
+    botSyncCheck().catch(()=>{});       /* رقم كتابات البوت لحد الحين — الرجوع للصفحة يقارن به */
     loadAccount(true).then(()=>{ try{ if(CUR_TAB==='set')renderSettings() }catch(e){}
       try{ rrNotice(ACCOUNT) }catch(e){} });
     payReturn().catch(()=>{});          /* رجع من صفحة الدفع؟ */
@@ -12112,6 +12396,7 @@ function redrawTodayAfterAuth(){
   sb.auth.onAuthStateChange(async(ev,sess)=>{
     const was=!!USER;USER=sess?sess.user:null;
     if(USER&&!was){await pullCloud();setAuthUI();renderPlan();redrawTodayAfterAuth();
+      botSyncCheck().catch(()=>{});
       plansRefresh();
       payReturn().catch(()=>{}); if(PO_GO)poGo();}
     aiProbe().catch(()=>{});

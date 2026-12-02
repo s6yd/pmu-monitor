@@ -137,6 +137,7 @@ padding:14px;margin-bottom:12px}
 border-radius:9px;color:var(--text);font-family:inherit;font-size:16px;line-height:1.6;padding:8px 10px;
 resize:vertical;min-height:58px}
 .mon-grid{margin-top:12px;padding-top:11px;border-top:1px solid var(--border)}
+.pp-row{margin-top:12px;padding-top:11px;border-top:1px solid var(--border);align-items:center}
 .mon-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;
 font-size:12px;line-height:1.7;align-items:flex-start}
 .mon-row+.mon-row{border-top:1px solid rgba(255,255,255,.04)}
@@ -2443,6 +2444,36 @@ async function noticeOff(){
   }catch(e){ toast(e.message,'err') }
 }
 
+/* ── «الخطة الجديدة» المنشورة من ملفات اعتمدتها (الدفعة د) ── الافتراضية · الشيل */
+function plansPubHTML(h){
+  const L=Array.isArray(h.plansPub)?h.plansPub:[];
+  const day=t=>t?new Date(t).toLocaleDateString('ar-u-ca-gregory-nu-latn',{day:'numeric',month:'short'}):'';
+  const rows=L.map(e=>`<div class="maint-top pp-row" data-major="${esc(e.major)}">
+      <div><div class="maint-t">${esc(e.ar)} <span style="font-family:var(--mono);font-size:12px">${esc(e.major)}</span></div>
+        <div class="maint-s">${e.applied?(e.def==='new'?'⭐ الجديدة هي الافتراضية':'اختيارية — القديمة هي الافتراضية'):'⚠️ ما انطبقت (تخصصه له نسختان في الكود)'}
+          · ${Number(e.courses)||0} مادة · ${Number(e.total)||0} ساعة${e.at?' · '+day(e.at):''}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap">
+        ${e.applied?`<button class="mini" onclick="pubDef('${esc(e.major)}','${e.def==='new'?'old':'new'}')">${
+          e.def==='new'?'↩️ القديمة افتراضية':'⭐ اجعلها الافتراضية'}</button>`:''}
+        <button class="mini no" onclick="pubRemove('${esc(e.major)}')">🗑️ شيلها</button></div></div>`).join('');
+  return `<div class="maint" id="ppCard"><div class="maint-top"><div>
+      <div class="maint-t">📚 الخطط المنشورة</div>
+      <div class="maint-s">${L.length?'«الخطة الجديدة» من ملفات خطط اعتمدتها (✅) على تيليغرام — بلا نشر كود. الطالب اللي عليها يختارها من بطاقة النسخة في «خطتي».'
+        :'لما تعتمد (✅) ملف خطة رفعه طالب، تنزل «الخطة الجديدة» لتخصصه هنا — اختيارية، والحالية تبقى الافتراضية.'}</div>
+    </div></div>${rows}</div>`;
+}
+async function pubDef(m,def){
+  if(!confirm(def==='new'?`تخلي «الخطة الجديدة» الافتراضية لـ${m}؟ كل طالب ما اختار بنفسه ينتقل لها.`
+    :`ترجّع القديمة الافتراضية لـ${m}؟ كل طالب ما اختار بنفسه يرجع لها.`))return;
+  try{ await api('plans-pub',{body:{major:m,def}}); toast('تم — يوصل الطلاب مع أول فتح للصفحة','ok'); await loadAll() }
+  catch(e){ toast(e.message,'err') }
+}
+async function pubRemove(m){
+  if(!confirm(`تشيل «الخطة الجديدة» لـ${m}؟ ترجع خطته مثل ما هي في الكود، وبطاقة النسخة تختفي.`))return;
+  try{ await api('plans-pub',{body:{major:m,remove:true}}); toast('شلتها — ترجع خطته الأصلية','ok'); await loadAll() }
+  catch(e){ toast(e.message,'err') }
+}
+
 async function toggleFinals(on){
   if(on){
     if(!confirm('تشغيل جدول النهائيات؟ تأكد أن الجامعة نشرت جدول الترم الحالي — وإلا بيشوف الطلاب جدول الترم الماضي.'))return;
@@ -3273,7 +3304,7 @@ function renderSys(){
     </div>
   </div>`;
 
-  box.innerHTML=maint+notice+beta+pricing+`<div id="payCard">${payCardHTML()}</div>`+
+  box.innerHTML=maint+notice+plansPubHTML(h)+beta+pricing+`<div id="payCard">${payCardHTML()}</div>`+
     `<div id="poLicCard">${poLicCardHTML()}</div>`+
     monCard+pwCard+cacheCard+finals+alerts+liveBox+gauge+spark+detail;
   loadPay();
