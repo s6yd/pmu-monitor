@@ -1634,7 +1634,7 @@ sections:[
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
  {t:'اسأل بدل ما تدوّر',isNew:1,d:'اضغط <b>؟</b> فوق جنب ⚙️ أو الشريط أعلى صفحة <b>اليوم</b>، أو اكتب <b dir="ltr">/ai</b> في بوت تيليغرام — واسأله بكلامك: «وش عندي بكرة؟» · «متى أتخرج؟» · «ابن لي جدول بدون خميس» · «فيه قاعة فاضية الحين؟».'},
  {t:'يجهّز وأنت تأكّد',isNew:1,d:'يقدر يجهّز لك غياب أو موعد أو تذكير أو شعبة لجدولك أو مراقبة — وما ينحفظ شي إلا لما تضغط <b>تأكيد</b>.'},
- {t:'أرسل له ملفاً أو صورة',isNew:1,d:'في لوح Jadwalik AI اضغط <b>📎</b> وأرفق جدولك من بانر أو كشف Degree Works أو ملف خطة أو أي صورة — يقرأه ويقترح: يضيف الشعب لجدولك، أو يحفظ درجاتك في <b>📋 خطتي</b>، أو يرسل الخطة لفريقنا. وما ينضاف شي إلا بتأكيدك.'},
+ {t:'أرسل له ملفاً أو صورة',isNew:1,d:'في لوح Jadwalik AI اضغط <b>📎</b> وأرفق جدولك من بانر أو كشف Degree Works أو ملف خطة أو أي صورة — يقرأه ويقترح: يضيف الشعب لجدولك، أو يحفظ درجاتك في <b>📋 خطتي</b>، أو يرسل الخطة لفريقنا. وما ينضاف شي إلا بتأكيدك. وفي بوت تيليغرام أرسلها في المحادثة صورة أو PDF واضغط <b>✨ اقرأها</b>.'},
  {t:'وش يعرف عنك',isNew:1,d:'الأسئلة العامة (الشعب، الدكاترة، القاعات، التقويم، النهائيات) متاحة للكل. والأسئلة عن جدولك وغيابك وخطتك تحتاج <b>اشتراك الترم</b> بعد الفترة المجانية، وبياناتك عنده هي اللي أدخلتها أنت في الموقع. وإجاباته <b>إرشادية</b> — المرجع الرسمي الجامعة.'}]},
 
 {ic:'☀️',name:'يومك',isNew:1,items:[
@@ -1694,7 +1694,7 @@ sections:[
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
  {t:'Ask instead of searching',isNew:1,d:'Tap <b>?</b> at the top next to ⚙️ or the bar at the top of <b>Today</b>, or type <b>/ai</b> in the Telegram bot — and ask in your own words: “What do I have tomorrow?” · “When do I graduate?” · “Build me a schedule with no Thursday” · “Any free room now?”.'},
  {t:'It prepares, you confirm',isNew:1,d:'It can prepare an absence, a deadline, a reminder, a section for your schedule or a watch — nothing is saved until you tap <b>Confirm</b>.'},
- {t:'Send it a file or photo',isNew:1,d:'In the Jadwalik AI sheet tap <b>📎</b> and attach your Banner schedule, Degree Works audit, a plan file or any photo — it reads it and suggests: adding the sections to your schedule, saving your grades to <b>📋 My Plan</b>, or sending the plan to our team. Nothing is saved until you confirm.'},
+ {t:'Send it a file or photo',isNew:1,d:'In the Jadwalik AI sheet tap <b>📎</b> and attach your Banner schedule, Degree Works audit, a plan file or any photo — it reads it and suggests: adding the sections to your schedule, saving your grades to <b>📋 My Plan</b>, or sending the plan to our team. Nothing is saved until you confirm. In the Telegram bot, send it in the chat as a photo or PDF and tap <b>✨ اقرأها</b>.'},
  {t:'What it knows about you',isNew:1,d:'General questions (sections, instructors, rooms, the calendar, finals) are open to everyone. Questions about your schedule, absences and plan need the <b>term subscription</b> after the free period, and what it knows about you is what you entered on the site. Its answers are <b>guidance</b> — the university is the official reference.'}]},
 
 {ic:'☀️',name:'Your day',isNew:1,items:[
@@ -2631,6 +2631,47 @@ function electiveFill(ctx,rows,pinned){
   return res;
 }
 
+/* ═══ مراجعة الدرجات قبل الحفظ — للصفحة (giReview) والبوت (الدفعة ج) نفس الحسبة ═══
+   لكل مادة من الكشف: من خطته (جديدة · نفس درجتها «موجودة» · درجة غيرها) · تعبّي خانة اختياري (electiveFill) · اختياري
+   تقني زيادة على خاناته (برمزه — يدخل المعدل) · أو برّا خطته. pick = تنضاف لو ضغط «أضف» — والتخمين بلا اختيار.
+   النصوص للطالب من الصفحة والبوت: هنا معرّفات وأرقام بس. */
+function gradesReview(ctx,rows,pinned){
+  const list=Array.isArray(rows)?rows:[];
+  const fill=electiveFill(ctx,list,pinned);
+  return list.map((x,k)=>{
+    const code=String((x&&x.code)||''), grade=String((x&&x.grade)||'');
+    const pc=findPlanCourse(ctx,code), f=!pc&&fill[k];
+    if(f&&f.slot){
+      const done=ctx.completed.includes(f.slot), had=ctx.grades[f.slot]||'', same=done&&had===grade;
+      return {code,grade,name:'',inPlan:true,tech:false,slot:f.slot,slotName:(findPlanCourse(ctx,f.slot)||{}).n||f.slot,
+        el:f.kind,done,had,same,pick:f.kind!=='guess'&&!same,over:''};
+    }
+    /* الاختياري التقني بالرمز (tech) يدخل المعدل مثل «خطتي» (calcGPA) — هنا لما خاناته كلها راحت لغيره */
+    const tech=!pc&&!!(ctx.tech&&ctx.tech[code]);
+    const inPlan=!!(pc||tech), done=ctx.completed.includes(code), had=ctx.grades[code]||'', same=done&&had===grade;
+    const over=f&&f.over?((findPlanCourse(ctx,f.over)||{}).n||f.over):'';
+    return {code,grade,name:pc?pc.n:'',inPlan,tech,slot:'',slotName:'',el:'',done,had,same,pick:inPlan&&!same,over};
+  });
+}
+/* «أضف»: المختارة من gradesReview على المنجز والدرجات — نسخة جديدة، ما تلمس الأصل.
+   الخانة تاخذ درجة مادتها، والتقني المحفوظ برمزه من استيراد قبل ينتقل لخانته (وإلا انحسب في المعدل مرتين) */
+function gradesApply(completed,grades,picks){
+  const c=(Array.isArray(completed)?completed:[]).slice(), g=Object.assign({},grades||{});
+  (Array.isArray(picks)?picks:[]).forEach(x=>{
+    if(!x||!x.code)return;
+    if(x.slot){
+      if(!c.includes(x.slot))c.push(x.slot);
+      g[x.slot]=x.grade;
+      const k=c.indexOf(x.code);
+      if(k>-1){ c.splice(k,1); delete g[x.code] }
+      return;
+    }
+    if(!c.includes(x.code))c.push(x.code);
+    g[x.code]=x.grade;
+  });
+  return {completed:c,grades:g};
+}
+
 const LOGIC = {
   PREP_MATH, PREP_MATH_NAME, PREP_EXIT, PREP_GATE_LANG, PREP_GATE_MATH,
   PREP_LEVELS, PREP_MATH_1,
@@ -2645,7 +2686,7 @@ const LOGIC = {
   OFFER_MAJORS, NOT_OFFERED, OFFER_ONLY, LAST_OFFER, lastOffer, phasedOutIn,
   nextTermCode, offerKnown, notOfferedIn,
   skipAhead, nextOffered, offerWarn, withTaking, suggestNext,
-  electiveFill,
+  electiveFill, gradesReview, gradesApply,
 };
 
 const DATA = Object.assign({ PLANS, PLAN_ALT, REG_CAL, GUIDE }, LOGIC);
