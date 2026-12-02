@@ -113,6 +113,7 @@ run test-plan-upload    "$S" "$F"
 run test-ai-file        "$S" "$F"
 run test-electives     "$S" "$F"
 run test-tg-file       "$S" "$F"
+run test-plan-publish  "$S" "$F" "$A"
 run test-ai-page        "$F"
 
 echo

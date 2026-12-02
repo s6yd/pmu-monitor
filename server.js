@@ -2427,7 +2427,11 @@ function calAsset() {
 let PLANS_ASSET = null;
 function plansAsset() {
   if (!PLANS_ASSET) {
-    const raw = fs.readFileSync(path.join(__dirname, 'shared', 'plans.js'));
+    let raw = fs.readFileSync(path.join(__dirname, 'shared', 'plans.js'));
+    /* الخطط المنشورة من اللوحة (الدفعة د): نلحقها بالملف فالصفحة تطبّقها بنفس الدالة — وبلاها الملف بايت ببايت */
+    const pub = pubServed();
+    if (pub.length) raw = Buffer.concat([raw, Buffer.from(
+      '\n;(function(){try{PlanLogic.publishApply(' + JSON.stringify(pub) + ')}catch(e){}})();\n', 'utf8')]);
     PLANS_ASSET = {
       raw,
       gz: zlib.gzipSync(raw, { level: 9 }),
@@ -6747,6 +6751,8 @@ async function adminHealth() {
     maintenanceMsg: MAINT_MSG,
     /* إعلان فوق الموقع: آخر واحد (ولو مطفي — نصّه للوحة) وهل يطلع الحين */
     siteNotice: SITE_NOTICE, siteNoticeLive: !!noticeLive(),
+    /* «الخطة الجديدة» المنشورة من ملفات اعتمدتها (الدفعة د) */
+    plansPub: pubBrief(),
     finalsOn: FINALS_ON,
     monitorPaused: MONITOR_PAUSED,
 
@@ -12767,8 +12773,15 @@ async function pluRead(key) {
   return v && Array.isArray(v.list) ? v.list : [];
 }
 async function pluWrite(key, list) {
+  /* القراءة (plan) مع آخر ١٠ معلّقة بس — المقرّرة ما تحتاجها، والسجل صف واحد في القاعدة */
+  let held = 0;
+  const rows = list.slice(0, 100).map(e => {
+    if (!e || !e.plan) return e;
+    if (e.status === 'pending' && held < 10) { held++; return e }
+    const o = Object.assign({}, e); delete o.plan; return o;
+  });
   const r = await sb('POST', 'app_state', {
-    body: { key, value: { list: list.slice(0, 100) }, updated_at: new Date().toISOString() },
+    body: { key, value: { list: rows }, updated_at: new Date().toISOString() },
     prefer: 'resolution=merge-duplicates,return=minimal'
   }).catch(e => ({ message: String(e && e.message || e) }));
   return !(r && !Array.isArray(r) && (r.code || r.message));
@@ -12911,7 +12924,10 @@ function planUpText(o) {
   if (checks.sumOff) iss.push(`• مجموع ساعات المواد في الملف ${checks.sum} والمكتوب ${file.total}`);
   if (checks.dups.length) iss.push(`• مكررة في الملف: ${checks.dups.join(' · ')}`);
   if (iss.length) L.push('', '⚠️ <b>فحص الملف:</b>', ...iss);
-  L.push('', '<i>✅ اعتمدها: أرسل الملف في جلسة التطوير ونحدّث الخطة منه — والطالب يوصله شكر لو رابط تيليغرام.</i>');
+  /* وش يسوي «✅» بالضبط — ينشرها «الخطة الجديدة» (الدفعة د)، أو ليش لا */
+  L.push('', o.pubWhy
+    ? `<i>✅ اعتمدها: ما تنزل للطلاب لحالها (${PUB_WHY_SHORT[o.pubWhy] || PUB_WHY_SHORT.shape}) — أرسل الملف في جلسة التطوير ونحدّث الخطة منه. والطالب يوصله شكر لو رابط تيليغرام.</i>`
+    : '<i>✅ اعتمدها: تنزل على طول «الخطة الجديدة» لطلاب التخصص — اختيارية، والحالية تبقى الافتراضية، وتقدر تخليها الافتراضية أو تشيلها من اللوحة. والطالب يوصله شكر لو رابط تيليغرام.</i>');
   return L.join('\n');
 }
 
@@ -13040,7 +13056,10 @@ async function planUploadRead(userId, b, p, f, hash) {
     console.log('plan-upload: الملف ما وصل — ' + String((sent && sent.description) || 'بلا رد').slice(0, 120));
     return { ok: false, why: 'send', msg: PLAN_UP_MSG.send, _cost: cost };
   }
-  const parts = tgChunks(planUpText({ id, file, mj, hint, best, alt: cmp.length > 1, checks, who: p }));
+  /* «✅» ينشرها لو القراءة تصلح للنشر — والتخصص من اسم البرنامج في الملف لا مخمّن من الطالب */
+  const pubWhy = mj.guessed ? 'nomajor' : (pb => pb.ok ? null : pb.why)(planPublishBuild(file, mj.key));
+  if (mj.guessed) entry.guessed = true;
+  const parts = tgChunks(planUpText({ id, file, mj, hint, best, alt: cmp.length > 1, checks, who: p, pubWhy }));
   const kb = { inline_keyboard: [[{ text: '✅ اعتمدها', callback_data: `plu:ok:${id}` },
                                   { text: '✖️ لا', callback_data: `plu:no:${id}` }]] };
   let m = null;
@@ -13049,8 +13068,9 @@ async function planUploadRead(userId, b, p, f, hash) {
     console.log('plan-upload: الفروقات ما وصلت — ' + String((m && m.description) || 'بلا رد').slice(0, 120));
     return { ok: false, why: 'send', msg: PLAN_UP_MSG.send, _cost: cost };
   }
+  /* القراءة نفسها مع المعلّق: «✅ اعتمدها» ينشرها «الخطة الجديدة» (الدفعة د) — وتنشال أول ما تنقرّر (pluWrite) */
   PLU.list.unshift(Object.assign({ id, status: 'pending',
-    chat: p.telegram_chat_id ? String(p.telegram_chat_id) : null }, entry));
+    chat: p.telegram_chat_id ? String(p.telegram_chat_id) : null }, entry, { plan: file }));
   PLU_PARSED.delete(hash);
   if (!(await pluSave())) console.log('plan-upload: ما انحفظ سجل الرفع');
   return Object.assign({ ok: true, id }, base, { _cost: cost });
@@ -13085,16 +13105,155 @@ async function planUpDecide(cq, ack, chatId, yes, id) {
     const mid = cq.message && cq.message.message_id;
     if (mid) await tg('editMessageReplyMarkup', { chat_id: chatId, message_id: mid,
       reply_markup: { inline_keyboard: [] } }).catch(() => {});
+    /* «الخطة الجديدة» بلا نشر كود (الدفعة د) — أو ليش لا، والتحديث في جلسة التطوير كما كان */
+    const pub = yes ? await planPublish(e).catch(() => ({ ok: false, msg: PUB_WHY.noparse })) : null;
+    delete e.plan;
     await sendMsg(chatId, yes
-      ? `✅ اعتمدت نسخة الخطة <b>#${id}</b> (${e.major}) — أرسل الملف في جلسة التطوير عشان نحدّث الخطة منه.`
+      ? `✅ اعتمدت نسخة الخطة <b>#${id}</b> (${e.major}) — ${pub.msg}`
       : `✖️ ما اعتمدت نسخة الخطة <b>#${id}</b> (${e.major}).`,
       null, mid ? { reply_parameters: { message_id: Number(mid), allow_sending_without_reply: true } } : undefined);
     if (yes && e.chat)
       await sendMsg(e.chat, `📚 شكراً لك! راجعنا ملف خطة <b>${esc(e.program || e.major)}</b> اللي رفعته واعتمدناه — ` +
-        'بنحدّث الخطة في جدولك منه.');
+        (pub.ok ? `ونزلت «الخطة الجديدة» لتخصص <b>${esc(pub.ar)}</b>: لو أنت عليها اختارها من بطاقة النسخة في «📋 خطتي».`
+                : 'بنحدّث الخطة في جدولك منه.'));
   } finally { PLU.busy.delete(id) }
 }
 /* ═══ نهاية رفع نسخة الخطة ═══ */
+
+/* ═══ نشر الخطة المعتمدة — الدفعة د (قرار محمد، ٢ ديسمبر ٢٠٢٦: «نسخة جديدة اختيارية») ═══
+   «✅ اعتمدها» على ملف خطة رفعه طالب ⇒ قراءته (محفوظة مع الرفع المعلّق) تصير «الخطة الجديدة» للتخصص **بلا نشر كود**
+   (PlanLogic.publishApply): الحالية تصير «القديمة» وتبقى الافتراضية — مثل الكيميكال — والطالب اللي على الجديدة يختارها
+   من بطاقة النسخة. القائمة في app_state («plans-published» — مشتركة للبيئتين: الخطة وحدة)، ونلحقها بـ/plans.js (plansAsset)
+   فالصفحة والمثبَّت (buildTag) يشوفونها، والسيرفر (المساعد واللوحة ورفع الخطط) يطبّقها في ذاكرته، والبيئة الثانية تلقطها كل
+   ١٠ دقائق. **وما ننشر إلا قراءة سليمة** (planPublishBuild): تخصص بنسخة وحدة في الكود (الميكانيكال والكيميكال لا — النسخة
+   الثالثة ما لها مكان) · ترمات بعدد اللي نعرفه · كل مادة بساعاتها · فحص الملف نظيف (متطلب لمادة مو في الملف · المجموع ·
+   مكررة — أخطاء PDF تُبلَّغ ولا تُنقل) — وإلا نقول لمحمد ليش، والتحديث في جلسة التطوير كما كان. ومن الخطة الأصلية: الأسماء
+   والاختياري التقني وشروط الساعات (min) والرسوب بـC. واللوحة («📚 الخطط المنشورة»): الافتراضية · الشيل. */
+const PUB_KEY = 'plans-published';
+const PUB = { list: [], fp: '', applied: [] };
+const PUB_REG = ['F1', 'F2', 'S1', 'S2', 'J1', 'J2', 'R1', 'R2', 'T1', 'T2'];
+const PUB_WHY = {
+  noparse: 'أرسل الملف في جلسة التطوير عشان نحدّث الخطة منه.',
+  nomajor: 'ما عرفنا التخصص — أرسل الملف في جلسة التطوير.',
+  alt: 'تخصصه له نسختان في الكود من قبل، فما تنزل نسخة ثالثة بلا جلسة تطوير — أرسل الملف فيها.',
+  shape: 'شكل الخطة غير اللي نعرفه (عدد الترمات أو الصيف) — تنحدّث في جلسة التطوير.',
+  hours: 'فيها مواد ساعاتها ما انقرأت — تنحدّث في جلسة التطوير.',
+  checks: 'في قراءة الملف أخطاء (متطلب لمادة مو فيه · المجموع ما يطابق · مادة مكررة) — ما ننشرها كذا، تنحدّث في جلسة التطوير.',
+  db: 'القاعدة ما ردّت — ما نشرتها. جرّب من اللوحة بعد شوي.'
+};
+/* السبب مختصراً في رسالة الفروقات قبل ما يضغط (planUpText) */
+const PUB_WHY_SHORT = {
+  noparse: 'ما عندنا قراءته', nomajor: 'ما عرفنا التخصص من اسم البرنامج في الملف',
+  alt: 'تخصصه له نسختان في الكود', shape: 'شكل الخطة غير اللي نعرفه',
+  hours: 'ساعات بعض المواد ما انقرأت', checks: 'في قراءة الملف أخطاء'
+};
+/* المنشور اللي انطبق (تخصص بنسخة وحدة في الكود) — وهو اللي ينلحق بـ/plans.js: الخطة والافتراضية وبس (لا رقم الرفع ولا وقته) */
+const pubServed = () => (PUB.list || []).filter(e => PUB.applied.includes(e.major))
+  .map(e => ({ major: e.major, def: e.def === 'new' ? 'new' : 'old', plan: e.plan }));
+function planPublishBuild(file, major) {
+  /* منشورة له من قبل (انطبقت): الأصلية صارت «_OLD» — نبني عليها، والجديدة تحل محل اللي قبلها */
+  const mine = PUB.applied.includes(major);
+  const orig = mine ? PLANS_DATA.PLANS[major + '_OLD'] : PLANS_DATA.PLANS[major];
+  if (!orig || !/^[A-Z]{4}$/.test(String(major))) return { ok: false, why: 'nomajor' };
+  if (!mine && PLANS_DATA.hasAltPlan(major)) return { ok: false, why: 'alt' };
+  const terms = (file && Array.isArray(file.terms) ? file.terms : []).filter(t => t.courses.length);
+  const regular = terms.filter(t => !t.summer);
+  if (!regular.length || regular.length > PUB_REG.length || terms.length - regular.length > 1) return { ok: false, why: 'shape' };
+  if (terms.some(t => t.courses.some(c => !Number.isInteger(c.h)))) return { ok: false, why: 'hours' };
+  /* أصرم من فحص الرفع: المتطلب لازم يكون في الملف نفسه (أو تحضيري — التحضيري عندنا بوابة لا متطلب) */
+  const checks = planUpChecks({ total: file.total, terms }, new Set());
+  if (checks.n) return { ok: false, why: 'checks', checks };
+  const byCode = new Map(orig.sems.flatMap(s => s.courses.map(c => [c.c, c])));
+  /* اسم الترم من ترجمة الصفحة (t('sem')) — والاسم المكتوب في الأصلية لو له اسم */
+  const label = id => (orig.sems.find(s => s.id === id) || {}).label;
+  let k = 0, el = 0;
+  const sems = terms.map(t => {
+    const id = t.summer ? 'SU' : PUB_REG[k++];
+    const courses = t.courses.map(c => {
+      /* الاسم من الملف بحروف أسماء خططنا وحدها (pubName — «خطتي» ترسمه HTML)، وإلا اسمه عندنا */
+      if (c.el || !c.c) { el++; return { c: `${major} N${el}`, n: PLANS_DATA.pubName(c.n) || 'Elective', h: c.h, p: [], el: 1 } }
+      const b = byCode.get(c.c);
+      const o = { c: c.c, n: PLANS_DATA.pubName(c.n) || (b && b.n) || c.c, h: c.h, p: c.p.filter(x => !/^PR[A-Z]{2} /.test(x)) };
+      if (b && b.min) o.min = b.min;
+      return o;
+    });
+    return Object.assign({ id }, label(id) ? { label: label(id) } : {}, { hrs: courses.reduce((n, c) => n + c.h, 0), courses });
+  });
+  const plan = { name: orig.name, ar: orig.ar, total: file.total || sems.reduce((n, s) => n + s.hrs, 0),
+                 tech: orig.tech || {}, sems };
+  if (orig.minPassC) plan.minPassC = true;
+  if (!PLANS_DATA.publishOk(plan, major)) return { ok: false, why: 'shape' };
+  return { ok: true, plan };
+}
+async function pubRead() {
+  const r = await sb('GET', 'app_state', { query: `?key=eq.${PUB_KEY}&select=value&limit=1` }).catch(() => null);
+  if (!Array.isArray(r)) return null;
+  const v = r[0] && r[0].value;
+  return v && Array.isArray(v.list) ? v.list : [];
+}
+async function pubWrite(list) {
+  const r = await sb('POST', 'app_state', {
+    body: { key: PUB_KEY, value: { list }, updated_at: new Date().toISOString() },
+    prefer: 'resolution=merge-duplicates,return=minimal'
+  }).catch(e => ({ message: String(e && e.message || e) }));
+  return !(r && !Array.isArray(r) && (r.code || r.message));
+}
+/* تطبيق القائمة على الخطط في الذاكرة و/plans.js — بس لو تغيّرت (الحفظ من البيئة الثانية يوصل هنا كل ١٠ دقائق) */
+function pubApply(list) {
+  const L = Array.isArray(list) ? list : [];
+  const fp = crypto.createHash('sha1').update(JSON.stringify(L)).digest('hex');
+  if (fp === PUB.fp) return;
+  PUB.list = L; PUB.fp = fp;
+  PUB.applied = PLANS_DATA.publishApply(L);
+  PLANS_ASSET = null;
+  AI_ALL_COURSES = null;          /* مواد الخطط كلها للمساعد (بحث بالاسم برّا خطته) — تنبني من جديد */
+  if (L.length) console.log('الخطط المنشورة: ' + (PUB.applied.join(' · ') || 'ولا وحدة انطبقت'));
+}
+async function pubLoad() {
+  const l = await pubRead();
+  if (l) pubApply(l);
+  return !!l;
+}
+async function planPublish(e) {
+  if (!e || !e.plan) return { ok: false, msg: PUB_WHY.noparse };
+  if (e.guessed) return { ok: false, msg: PUB_WHY.nomajor };
+  const b = planPublishBuild(e.plan, e.major);
+  if (!b.ok) return { ok: false, msg: PUB_WHY[b.why] || PUB_WHY.shape };
+  const db = await pubRead();
+  if (!db) return { ok: false, msg: PUB_WHY.db };
+  const prev = db.find(x => x.major === e.major);
+  const list = db.filter(x => x.major !== e.major)
+    .concat([{ major: e.major, def: prev ? prev.def : 'old', at: Date.now(), upload: e.id, plan: b.plan }]);
+  if (!await pubWrite(list)) return { ok: false, msg: PUB_WHY.db };
+  pubApply(list);
+  if (!PUB.applied.includes(e.major)) return { ok: false, msg: PUB_WHY.shape };
+  const def = prev && prev.def === 'new';
+  return { ok: true, ar: b.plan.ar, msg: `ونزلت «الخطة الجديدة» لتخصص <b>${esc(b.plan.ar)}</b> ` + (def
+    ? '— وهي الافتراضية (مثل اللي قبلها).'
+    : 'اختيارية: الحالية تبقى الافتراضية، واللي على الجديدة يختارها من بطاقة النسخة في «خطتي».')
+    + ' تقدر تخليها الافتراضية أو تشيلها من اللوحة («النظام» ← «📚 الخطط المنشورة»).' };
+}
+/* اللوحة: الافتراضية · الشيل — على قائمة القاعدة (البيئة الثانية ممكن غيّرتها) */
+async function pubAdmin(b) {
+  const db = await pubRead();
+  if (!db) return { error: 'القاعدة ما ردّت — جرّب بعد شوي' };
+  const m = String((b && b.major) || '');
+  let list = db;
+  if (b && b.remove) list = db.filter(x => x.major !== m);
+  else if (b && (b.def === 'new' || b.def === 'old')) list = db.map(x => x.major === m ? Object.assign({}, x, { def: b.def }) : x);
+  if (list !== db) {
+    if (!await pubWrite(list)) return { error: 'ما انحفظ — جرّب بعد شوي' };
+  }
+  pubApply(list);
+  return { plans: pubBrief() };
+}
+function pubBrief() {
+  return PUB.list.map(e => ({ major: e.major, ar: (e.plan && e.plan.ar) || e.major, def: e.def === 'new' ? 'new' : 'old',
+    at: e.at || null, upload: e.upload || null, applied: PUB.applied.includes(e.major),
+    courses: e.plan && Array.isArray(e.plan.sems) ? e.plan.sems.reduce((n, s) => n + s.courses.length, 0) : 0,
+    total: (e.plan && e.plan.total) || 0 }));
+}
+/* ═══ نهاية نشر الخطة المعتمدة ═══ */
 
 /* ═══ Jadwalik AI يقرأ الملفات ═══
    طلب محمد (١ ديسمبر ٢٠٢٦): «jadwalik ai يصير يستقبل صور وملفات من الطلاب ويقدر يقراها ويعدل او يضيفله جدول او درجات
@@ -15132,6 +15291,13 @@ const server = http.createServer(async (req, res) => {
         return send(200, { on: FINALS_ON });
       }
 
+      /* الخطط المنشورة (الدفعة د): GET = القائمة من القاعدة · POST {major, def} الافتراضية · {major, remove} الشيل */
+      if (act === 'plans-pub') {
+        const r = req.method === 'POST' ? await pubAdmin(await readBody(req))
+          : ((await pubLoad()) ? { plans: pubBrief() } : { error: 'القاعدة ما ردّت — جرّب بعد شوي' });
+        return send(r.error ? 503 : 200, r);
+      }
+
       /* إعلان فوق الموقع (فوق — SITE_NOTICE). on:false = «أطفه»: نصّه يبقى للوحة */
       if (act === 'site-notice') {
         if (req.method === 'POST') {
@@ -16070,6 +16236,7 @@ server.listen(PORT, () => {
   tgHookSecure().catch(e => console.log('webhook: ' + (e && e.message)));
   setInterval(() => {
     if (!TG_HOOK.ready) tgHookSecure().catch(() => {});
+    pubLoad().catch(() => {});
   }, 10 * 60 * 1000);
 
   /* الاستعادة أولاً، ثم نسمح بالكتابة — وإلا ضاعفنا ما استعدناه */
@@ -16078,6 +16245,8 @@ server.listen(PORT, () => {
       await restoreState();
       await restoreEvents();
       await snapRestore().catch(() => {});
+      /* «الخطة الجديدة» المنشورة من ملف اعتمده محمد (الدفعة د) — والبيئة الثانية تلقطها كل ١٠ دقائق */
+      await pubLoad().catch(() => {});
     } catch (e) {
       console.log('الاستعادة فشلت (نكمل بذاكرة فاضية): ' + e.message);
     } finally {

@@ -7395,7 +7395,7 @@ function renderPlan(){
   const row=(c,crit)=>`<div class="sug-item${c.el?'':' tappable'}"${
       c.el?'':` onclick="searchSuggested('${c.c}')"`}>
     <span class="sug-code">${c.c}</span>
-    <span class="sug-name"><bdi>${c.n}</bdi>${
+    <span class="sug-name"><bdi>${escapeHtml(c.n)}</bdi>${
       c.retake?`<span class="sug-badge retake">${t('retakeBadge')}</span>`
       :(crit&&c.unlocks>0)?`<span class="sug-badge">${unlockLabel(c.unlocks)}</span>`:''}${
       offerBadge(c.c)}${nowBadge(c.c)}</span>
@@ -7505,7 +7505,7 @@ function renderPlan(){
           <button class="pc-check" onclick="toggleDone('${c.c}')">✓</button>
           <div class="pc-info${tap?' tappable':''}"${tap?` onclick="searchSuggested('${c.c}')"`:''}>
           <div class="pc-code">${c.c}${hrs}${nowBadge(c.c)}</div>
-          <div class="pc-name"><bdi>${c.n}</bdi></div>${c.el&&d&&EL_FILL[c.c]?`<div class="pc-fill">${
+          <div class="pc-name"><bdi>${escapeHtml(c.n)}</bdi></div>${c.el&&d&&EL_FILL[c.c]?`<div class="pc-fill">${
             LANG==='ar'?'عبّيتها بمادة ':'Filled with '}<bdi>${escapeHtml(EL_FILL[c.c])}</bdi></div>`:''}${adm}${off}${pre}${req}</div>
           ${gradeSel}</div>`;
       }).join('')}</div></div>`;
