@@ -60,7 +60,11 @@ eq(FS(C('MEEN', 'new'), MEEN_ROWS.slice(0, 2), { 'ELEC 2': 'MEEN 4312' }), ['ELE
 eq(FS(C('MEEN', 'new', ['ELEC 3'], { 'ELEC 3': 'C' }), [{ code: 'PSYC 1311', grade: 'A', req: 'Social Science Elective' }]),
    ['ELEC 3:named'], '**خانة معلّمة بيده بدرجة ثانية: الكشف يصحّحها (الكشف فيه كل اللي خلصه)**');
 eq(FS(C('COSC', 'new', ['COSC E4'], { 'COSC E4': 'B' }), [{ code: 'HIST 1311', grade: 'B+' }]), ['COSC E6:guess'],
-   '**التخمين للخانة الفاضية أول** — المعلّمة غالباً لمادة ثانية');
+   '**التخمين للخانة الفاضية** — المعلّمة غالباً لمادة ثانية');
+eq(FS(C('MEEN', 'new', ['ELEC 3'], { 'ELEC 3': 'C' }), [{ code: 'HIST 1311', grade: 'B' }]), [null],
+   '**وخانته الوحيدة معلّمة بيده بدرجة ثانية: التخمين ما يغيّرها** (الكشف لو سمّاها يغيّر)');
+eq(FS(C('MEEN', 'new', ['ELEC 3'], { 'ELEC 3': 'B' }), [{ code: 'HIST 1311', grade: 'B' }]), ['ELEC 3:guess'],
+   'وبنفس درجتها: «موجودة» — ما نقترحها لخانة ثانية');
 eq(FS(C('MEEN', 'new'), [{ code: 'PRPM 0012', grade: 'P' }, { code: 'MATH 1422', grade: 'A', req: 'Social Science Elective' },
   { code: 'PSYC 1311', grade: 'W', req: 'Social Science Elective' }, { code: 'HIST 1311', grade: 'D', req: 'Social Science Elective' },
   { code: 'ECON 1311', grade: 'D+', req: 'Social Science Elective' }]), [null, null, null, null, 'ELEC 3:named'],

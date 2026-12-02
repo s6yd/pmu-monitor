@@ -2617,15 +2617,14 @@ function electiveFill(ctx,rows,pinned){
       if(s)return put(x,s);
     }
   });
-  /* ٣) الباقي: الاسم المطابق حرفياً ثم ترتيب الخطة — والتخمين للفاضية أول (المعلّمة غالباً لمادة ثانية) */
+  /* ٣) الباقي: الاسم المطابق حرفياً ثم ترتيب الخطة — والتخمين للفاضية بس: المعلّمة بيده ما يغيّر درجتها تخمين */
   sorted.forEach(x=>{
     if(res[x.i])return;
     for(const g of x.gs){
       const free=g.slots.filter(s=>!used.has(s));
-      if(!free.length)continue;
       const same=x.req&&free.find(s=>elSame(nameOf.get(s))===elSame(x.req));
-      const s=same||(x.kind==='guess'?(free.find(s=>!done(s))||free[0]):free[0]);
-      return put(x,s);
+      const s=same||(x.kind==='guess'?free.find(s=>!done(s)):free[0]);
+      if(s)return put(x,s);
     }
     if(x.kind!=='guess')res[x.i]={slot:null,kind:x.kind,over:x.gs[0].slots[0]};
   });
