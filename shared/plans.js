@@ -1628,7 +1628,7 @@ sections:[
  {t:'ابحث وابنِ جدولك',d:'في <b>🔍 البحث</b> اختر الترم واضغط ابحث. الفلتر يقبل <b>كود المادة</b> أو <b>CRN</b> أو <b>اسم المادة</b> أو <b>اسم الدكتور</b>. اضغط المادة تنفتح شعبها، و<b>+ أضف</b> على الشعبة اللي تبيها.'},
  {t:'لو موقع جدول الجامعة متعطّل',isNew:1,d:'البحث يعرض آخر نسخة عندنا، وبلاها النتائج من <b>بانر</b> (نظام التسجيل) ويقولك فوقها. تقدر <b>🔕 راقب</b> الشعب، و<b>+ أضف</b> ترجع لما يرجع الموقع — اضغط <b>🔍 ابحث</b> من جديد.'},
  {t:'جدولك من بانر بضغطة',isNew:1,d:'مسجّل موادك في بانر؟ في <b>📅 جدولي</b> اضغط <b>📥 استورد جدولك من بانر</b> وارفع ملف PDF أو صورة لجدولك، أو الصق أرقام CRN — تشوف كل شعبة قبل ما تنضاف.'},
- {t:'خطتك من Degree Works',isNew:1,d:'في <b>📋 خطتي</b> اضغط <b>📥 استورد درجاتك من Degree Works</b> وارفع ملفه من بانر — الخطوات مكتوبة لك هناك. نعلّم المواد اللي خلصتها ودرجاتها، وتراجعها قبل الحفظ.'},
+ {t:'خطتك من Degree Works',isNew:1,d:'في <b>📋 خطتي</b> اضغط <b>📥 استورد درجاتك من Degree Works</b> وارفع ملفه من بانر — الخطوات مكتوبة لك هناك. نعلّم المواد اللي خلصتها ودرجاتها، والاختياري يعبّي خانته في خطتك (اللي ما سمّاها الكشف نقترحها وتختارها أنت)، وتراجعها قبل الحفظ.'},
  {t:'ثبّته على جوالك',d:'ما يحتاج تحمّل تطبيق من المتجر: من المتصفح اضغط زر <b>المشاركة</b> واختر <b>Add to Home Screen</b> ثم <b>Add</b> — يفتح بضغطة وحدة مثل التطبيق. في أندرويد: <b>⋮</b> ثم <b>تثبيت التطبيق</b>. وبالصور في <a href="/guide">دليل الصور</a>.'}]},
 
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
@@ -1688,7 +1688,7 @@ sections:[
  {t:'Search and build',d:'In <b>🔍 Search</b> pick the term and hit search. The filter accepts a <b>course code</b>, <b>CRN</b>, <b>course title</b> or <b>instructor name</b>. Tap a course to open its sections, then <b>+ Add</b> on the one you want.'},
  {t:'If the university schedule site is down',isNew:1,d:'Search shows the latest copy we have; without one, results come from <b>Banner</b> (the registration system) and a note says so. You can <b>🔕 Watch</b> sections, and <b>+ Add</b> returns when the site is back — tap <b>🔍 Search</b> again.'},
  {t:'Your schedule from Banner',isNew:1,d:'Already registered in Banner? In <b>📅 Schedule</b> tap <b>📥 Import from Banner</b> and upload a PDF or a photo of your schedule, or paste the CRNs — you see every section before it is added.'},
- {t:'Your plan from Degree Works',isNew:1,d:'In <b>📋 My Plan</b> tap <b>📥 Import grades from Degree Works</b> and upload its file from Banner — the steps are listed there. We tick the courses you finished with their grades, and you review them before saving.'},
+ {t:'Your plan from Degree Works',isNew:1,d:'In <b>📋 My Plan</b> tap <b>📥 Import grades from Degree Works</b> and upload its file from Banner — the steps are listed there. We tick the courses you finished with their grades, electives fill their slots in your plan (ones the audit doesn’t name are suggested for you to pick), and you review them before saving.'},
  {t:'Install it on your phone',d:'No app store download needed: in your browser tap <b>Share</b>, choose <b>Add to Home Screen</b>, then <b>Add</b> — it opens in one tap like an app. On Android: <b>⋮</b> then <b>Install app</b>. Step by step with pictures in the <a href="/guide">photo guide</a>.'}]},
 
 {ic:'✨',name:'Jadwalik AI',isNew:1,items:[
@@ -2488,6 +2488,150 @@ function suggestNext(ctx){
           intern:intern||null,notOffered,gone};
 }
 
+/* ═══ الاختياريات من Degree Works — الدفعة ب من طلب محمد (١ ديسمبر ٢٠٢٦: «… ويضيف النواقص مثل الالكتفز») ═══
+   خانة الاختياري في الخطة (el) ما لها رمز مادة — «Social Science Elective» مثلاً — والكشف يقول وش أخذ فيها: المادة
+   تحت متطلبها (req — اسمه كما انطبع). electiveFill توزّع مواد الكشف اللي مو في الخطة على خاناتها، وما تكتب شي:
+   - named: اسم متطلبها في الكشف يطابق نوع الخانة · tech: اختياري تقني من خطتنا (tech) ⇒ الصفحة تختارها.
+   - guess: بلا تسمية — من بادئة رمزها (PSYC ⇒ اجتماعية · رمز التخصص 3000 وفوق ⇒ اختياري التخصص) ⇒ بلا اختيار.
+     قرار محمد (١ ديسمبر): «اللي يسمّيها Degree Works تنحط مختارة، والتخمين لا».
+   - الكشف فيه كل اللي خلصه، فالتوزيع على خانات النوع كلها بترتيب الخطة — المعلّمة كذلك، ونفس الدرجة أول: إعادة
+     الاستيراد (ولو من جهاز ثاني بلا ذاكرة) تطلع «موجودة» لا خانة ثانية بنفس المادة. والمحفوظ من استيراد قبل
+     (pinned: خانة ← مادة) قبلها، والاسم المطابق حرفياً («ME Technical Elective 2») لخانته.
+   - الناجحة وحدها (الراسبة والمنسحبة ما تعبّي خانة)، وبلا التحضيري. ومادة في النسخة الثانية من خطته ما نخمّنها
+     (غالباً نسخته غلط — الصفحة تقولها).
+   يرجّع لكل صف: null · {slot, kind} · أو {slot:null, kind, over} لما خانات نوعها (أولها over) كلها راحت لغيرها. */
+const EL_ALIAS=[
+  [/\bmechanical(?: engineering)?\b|\bmeen\b/g,'me'],
+  [/\bchemical(?: engineering)?\b|\bchen\b/g,'chem'],
+  [/\belectrical(?: engineering)?\b|\beeen\b/g,'ee'],
+  [/\bcivil(?: engineering)?\b|\bcven\b/g,'cve'],
+  [/\bcomputer engineering\b|\bcoen\b|\bcpe\b/g,'cpe'],
+  [/\bcomputer science\b|\bcosc\b/g,'cs'],
+  [/\bsoftware(?: engineering)?\b|\bsoen\b/g,'se'],
+  [/\bcyber ?security\b|\bcsec\b/g,'csec'],
+  [/\bartificial intelligence\b|\baint\b/g,'ai'],
+  [/\b(?:management )?information systems?\b|\bmisy\b/g,'mis'],
+  [/\binformation technology\b|\bitap\b/g,'it'],
+  [/\bhuman resources?(?: management)?\b|\bhrmt?\b/g,'hrm'],
+  [/\baccounting\b|\bacct\b/g,'accounting'],
+  [/\bfinanc(?:e|ial)\b|\bfina\b/g,'finance'],
+  [/\bbusiness\b|\bbusi\b/g,'business'],
+  [/\bsciences\b/g,'science'],
+  [/\bbehaviou?ral\b/g,'social'],
+];
+const EL_STOP=new Set(['elective','electives','course','courses','credit','credits','hour','hours','hrs','cr','ch','sch',
+  'req','requirement','requirements','block','area','group','list','the','of','in','and','or','for','any','a','an',
+  'one','two','three','four','choose','select','from','with','to','engineering','level','upper','lower','division',
+  'other','i','ii','iii','iv','v','vi']);
+/* كلمات الاسم بلا الزوائد · «CE» حاسب في الحاسب والبرمجيات، ومدني في المدني */
+function elToks(s,major){
+  let t=' '+String(s||'').toLowerCase().replace(/&/g,' and ')+' ';
+  EL_ALIAS.forEach(([re,to])=>{ t=t.replace(re,' '+to+' ') });
+  const ce=(major==='COEN'||major==='SOEN')?'cpe':major==='CVEN'?'cve':'ce';
+  const out=new Set();
+  t.split(/[^a-z0-9]+/).forEach(w=>{
+    w=w.replace(/\d+/g,'');
+    if(!w||/^x+$/.test(w)||EL_STOP.has(w))return;
+    out.add(w==='ce'?ce:w);
+  });
+  return out;
+}
+/* نوع الخانة من اسم متطلب الكشف: كلماتها كلها فيه (الأطول يغلب)، وإلا أكثر كلمات مشتركة — والتعادل «ما ندري» */
+function elMatch(L,groups){
+  if(!L||!L.size)return null;
+  const full=[],part=[];
+  groups.forEach(g=>{
+    let hit=0; g.toks.forEach(w=>{ if(L.has(w))hit++ });
+    if(hit)(hit===g.toks.size?full:part).push({g,n:hit});
+  });
+  for(const a of [full,part]){
+    if(!a.length)continue;
+    const m=Math.max(...a.map(x=>x.n)), top=a.filter(x=>x.n===m);
+    return top.length===1?top[0].g:null;
+  }
+  return null;
+}
+/* التخمين من بادئة الرمز — قائمة قصيرة متحفّظة: الغلط هنا خانة معبّاة بمادة ما تنحسب لها */
+const EL_SOCIAL=['PSYC','SOCI','ECON','HIST','POLS','ANTH','GEOG'];
+const EL_NATURAL=['BIOL','CHEM','PHYS','GEOL','ENVS'];
+const EL_PFX={me:['MEEN'],chem:['CHEN'],ee:['EEEN'],cve:['CVEN'],cpe:['COEN'],cs:['COSC'],se:['SOEN'],csec:['CSEC'],
+  ai:['AINT'],it:['ITAP'],mis:['MISY'],hrm:['HRMT'],accounting:['ACCT'],finance:['FINA'],business:['BUSI','MKDM'],
+  social:EL_SOCIAL,natural:EL_NATURAL};
+function elGuess(code,groups,major){
+  const pfx=code.split(' ')[0], lvl=+((/ (\d)\d{3}$/.exec(code)||[])[1]||0);
+  return groups.filter(g=>{
+    const ps=new Set();
+    g.toks.forEach(w=>(EL_PFX[w]||[]).forEach(p=>ps.add(p)));
+    if(!ps.size&&(g.toks.has('technical')||g.toks.has('professional'))&&major)ps.add(major);
+    if(!ps.has(pfx))return false;
+    /* العلوم من أي مستوى، واختياري التخصص 3000 وفوق */
+    return g.toks.has('social')||g.toks.has('natural')||lvl>=3;
+  });
+}
+/* «ME Technical Elective 2» = «ME Technical Elective II» */
+const elSame=s=>String(s||'').toLowerCase().replace(/\b(iv|iii|ii|i)\b/g,m=>({i:1,ii:2,iii:3,iv:4})[m]).replace(/[^a-z0-9]/g,'');
+function electiveFill(ctx,rows,pinned){
+  const all=allPlanCourses(ctx), list=Array.isArray(rows)?rows:[];
+  const res=list.map(()=>null);
+  const groups=[];
+  all.filter(c=>c.el).forEach(s=>{
+    const toks=elToks(s.n,ctx.major), key=[...toks].sort().join(' ');
+    let g=groups.find(x=>x.key===key);
+    if(!g){ g={key,toks,slots:[]}; groups.push(g) }
+    g.slots.push(s.c);
+  });
+  if(!groups.length)return res;
+  const inPlan=new Set(all.map(c=>c.c)), nameOf=new Map(all.map(c=>[c.c,c.n]));
+  let alt=new Set();
+  if(hasAltPlan(ctx.major)){
+    const o=planOf(ctx.major,ctx.planVer==='old'?'new':'old');
+    alt=new Set(((o&&o.sems)||[]).flatMap(s=>s.courses.map(c=>c.c)));
+  }
+  const bad=failGrades(ctx).concat(WITHDRAW_GRADES,['I']);
+  const cands=[];
+  list.forEach((r,i)=>{
+    const code=String((r&&r.code)||''), grade=String((r&&r.grade)||''), req=String((r&&r.req)||'');
+    if(!code||inPlan.has(code)||!grade||bad.includes(grade)||/^PR[A-Z]{2} 0\d{3}$/.test(code))return;
+    const named=elMatch(elToks(req,ctx.major),groups);
+    let kind='', gs=[];
+    if(named){ kind='named'; gs=[named] }
+    else if(ctx.tech&&ctx.tech[code]){ const g=groups.find(x=>x.toks.has('technical')); if(g){ kind='tech'; gs=[g] } }
+    else if(!alt.has(code)){ gs=elGuess(code,groups,ctx.major); if(gs.length)kind='guess' }
+    if(kind)cands.push({i,code,grade,req,kind,gs});
+  });
+  const used=new Set(), done=s=>ctx.completed.includes(s);
+  const put=(x,s)=>{ res[x.i]={slot:s,kind:x.kind}; used.add(s); return true };
+  /* ١) المحفوظ من استيراد قبل (نفس الجهاز) */
+  const pin=(pinned&&typeof pinned==='object')?pinned:{};
+  Object.keys(pin).forEach(s=>{
+    const x=cands.find(y=>!res[y.i]&&y.code===pin[s]);
+    if(x&&!used.has(s)&&x.gs.some(g=>g.slots.includes(s)))put(x,s);
+  });
+  const rank={named:0,tech:1,guess:2};
+  const sorted=cands.slice().sort((a,b)=>rank[a.kind]-rank[b.kind]||a.i-b.i);
+  /* ٢) خانة معلّمة بنفس الدرجة — الكشف يعيد نفسه */
+  sorted.forEach(x=>{
+    if(res[x.i])return;
+    for(const g of x.gs){
+      const s=g.slots.find(s=>!used.has(s)&&done(s)&&ctx.grades[s]===x.grade);
+      if(s)return put(x,s);
+    }
+  });
+  /* ٣) الباقي: الاسم المطابق حرفياً ثم ترتيب الخطة — والتخمين للفاضية أول (المعلّمة غالباً لمادة ثانية) */
+  sorted.forEach(x=>{
+    if(res[x.i])return;
+    for(const g of x.gs){
+      const free=g.slots.filter(s=>!used.has(s));
+      if(!free.length)continue;
+      const same=x.req&&free.find(s=>elSame(nameOf.get(s))===elSame(x.req));
+      const s=same||(x.kind==='guess'?(free.find(s=>!done(s))||free[0]):free[0]);
+      return put(x,s);
+    }
+    if(x.kind!=='guess')res[x.i]={slot:null,kind:x.kind,over:x.gs[0].slots[0]};
+  });
+  return res;
+}
+
 const LOGIC = {
   PREP_MATH, PREP_MATH_NAME, PREP_EXIT, PREP_GATE_LANG, PREP_GATE_MATH,
   PREP_LEVELS, PREP_MATH_1,
@@ -2502,6 +2646,7 @@ const LOGIC = {
   OFFER_MAJORS, NOT_OFFERED, OFFER_ONLY, LAST_OFFER, lastOffer, phasedOutIn,
   nextTermCode, offerKnown, notOfferedIn,
   skipAhead, nextOffered, offerWarn, withTaking, suggestNext,
+  electiveFill,
 };
 
 const DATA = Object.assign({ PLANS, PLAN_ALT, REG_CAL, GUIDE }, LOGIC);

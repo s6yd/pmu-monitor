@@ -353,8 +353,10 @@ window.supabase={createClient:()=>({ auth:{ getSession:async()=>({data:{session:
        '**نفس درجتها في «خطتي»: «موجودة» وبلا اختيار**');
     ok(R('CHEM 1421').on && /B/.test(R('CHEM 1421').text) && /تصير/.test(R('CHEM 1421').text),
        '**درجة غير اللي عنده: مختارة وتقول وش كانت ووش تصير** — ' + R('CHEM 1421').text);
-    ok(R('MEEN 4312').on && /اختياري تقني/.test(R('MEEN 4312').text),
-       '**الاختياري التقني: مختار ويقول علّم خانته في الخطة** — ' + R('MEEN 4312').text);
+    /* الدفعة ب (الاختياريات — طلب محمد «ويضيف النواقص مثل الالكتفز»): كان التقني ينضاف برمزه (ما ينعرض في «خطتي»)
+       ويقول «علّم خانته في الخطة كذلك» — والطالب يعلّمها بيده. الحين يعبّي خانته بنفسه (test-electives) */
+    ok(R('MEEN 4312').on && /تعبّي خانة/.test(R('MEEN 4312').text) && /ME Technical Elective 1/.test(R('MEEN 4312').text),
+       '**الاختياري التقني: مختار ويعبّي خانته «ME Technical Elective 1»** — ' + R('MEEN 4312').text);
     ok(R('ARTS 2301').dis && !R('ARTS 2301').on && /مو في خطتك/.test(R('ARTS 2301').text),
        '**مو في خطته: يبان «مو في خطتك» وبلا اختيار** — «خطتي» ما تحسبها أصلاً');
     ok(R('PRPM 0012').dis && !R('PRPM 0012').on, 'ومادة التحضيري والتحضيري مطفي: بلا اختيار');
@@ -383,9 +385,9 @@ window.supabase={createClient:()=>({ auth:{ getSession:async()=>({data:{session:
         lsC: JSON.parse(localStorage.getItem('pmu_completed') || '[]').length, lsG: JSON.parse(localStorage.getItem('pmu_grades') || '{}'),
         open: !!(ov && ov.classList.contains('open')), math: sel('MATH 1422'), chem: sel('CHEM 1421'),
         gpa: calcGPA(), toasts: (window.__T || []).join(' | ') } });
-    eq(after.completed, ['CHEM 1421', 'MATH 1422', 'MEEN 4312', 'PHYS 1421'],
-       '**انضافت المختارة لـ«خطتي» — واللي مو في خطته والتحضيري لا**');
-    eq([after.grades['MATH 1422'], after.grades['CHEM 1421'], after.grades['MEEN 4312'], after.grades['PHYS 1421']],
+    eq(after.completed, ['CHEM 1421', 'ELEC 1', 'MATH 1422', 'PHYS 1421'],
+       '**انضافت المختارة لـ«خطتي» (التقني في خانته) — واللي مو في خطته والتحضيري لا**');
+    eq([after.grades['MATH 1422'], after.grades['CHEM 1421'], after.grades['ELEC 1'], after.grades['PHYS 1421']],
        ['B+', 'A', 'B', 'C+'], '**بدرجاتها — والدرجة المختلفة صارت درجة الكشف**');
     ok(after.lsC === 4 && after.lsG['CHEM 1421'] === 'A', 'وانحفظت (pmu_completed · pmu_grades)');
     ok(after.math.done && after.math.g === 'B+' && after.chem.g === 'A', '**والخطة ترسمها منجزة بدرجتها في قائمة الدرجة** — ' + JSON.stringify(after.math));
