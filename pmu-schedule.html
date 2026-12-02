@@ -3909,27 +3909,11 @@ function giReview(r){
   GI.gpa=r.gpa||''; GI.skipped=Number(r.skipped)||0;
   /* الاختياريات (الدفعة ب): مادة مو في الخطة تعبّي خانة اختياري — اللي يسمّيها الكشف (أو اختياري تقني من خطتنا)
      مختارة، والتخمين من رمزها بلا اختيار (قرار محمد). التوزيع كله في PlanLogic.electiveFill */
-  const fill=PlanLogic.electiveFill(planCtx(),r.rows||[],EL_FILL);
+  /* المراجعة نفسها في المشترك (PlanLogic.gradesReview) — البوت يحسبها بنفس الدالة */
+  GI.rows=PlanLogic.gradesReview(planCtx(),r.rows||[],EL_FILL);
+  /* الخانة فيها نفس المادة من قبل (جهاز ثاني مثلاً): نعرف بأي مادة — للعرض */
   let pinned=0;
-  GI.rows=(r.rows||[]).map((x,k)=>{
-    const code=String(x.code||''), grade=String(x.grade||'');
-    const pc=findPlanCourse(code), f=!pc&&fill[k];
-    if(f&&f.slot){
-      const done=completed.includes(f.slot), had=grades[f.slot]||'';
-      const same=done&&had===grade;
-      /* الخانة فيها نفس المادة من قبل (جهاز ثاني مثلاً): نعرف بأي مادة — للعرض */
-      if(same&&f.kind!=='guess'&&EL_FILL[f.slot]!==code){ EL_FILL[f.slot]=code; pinned++ }
-      return {code,grade,name:'',inPlan:true,slot:f.slot,slotName:(findPlanCourse(f.slot)||{}).n||f.slot,
-        el:f.kind,done,had,same,pick:f.kind!=='guess'&&!same};
-    }
-    /* الاختياري التقني بالرمز (tech) يدخل المعدل مثل «خطتي» (calcGPA) — هنا لما خاناته كلها راحت لغيره */
-    const tech=!pc&&!!TECH_ELECTIVES[code];
-    const inPlan=!!(pc||tech);
-    const done=completed.includes(code), had=grades[code]||'';
-    const same=done&&had===grade;
-    const over=f&&f.over?((findPlanCourse(f.over)||{}).n||f.over):'';
-    return {code,grade,name:pc?pc.n:'',inPlan,tech,done,had,same,pick:inPlan&&!same,over};
-  });
+  GI.rows.forEach(x=>{ if(x.slot&&x.same&&x.el!=='guess'&&EL_FILL[x.slot]!==x.code){ EL_FILL[x.slot]=x.code; pinned++ } });
   if(pinned)save('pmu_el_fill',EL_FILL);
   const out=GI.rows.filter(x=>!x.inPlan);
   /* مواد التحضيري والتحضيري مطفي: مكانها مستويات التحضيري في خطته */
@@ -4015,19 +3999,10 @@ function giAdd(){
   const ar=LANG==='ar';
   const pick=GI.rows.filter(x=>x.pick&&!x.same&&x.inPlan);
   if(!pick.length)return;
-  pick.forEach(x=>{
-    if(x.slot){
-      /* خانة الاختياري تاخذ الدرجة — المعدل والساعات يحسبونها مرة */
-      if(!completed.includes(x.slot))completed.push(x.slot);
-      grades[x.slot]=x.grade;
-      EL_FILL[x.slot]=x.code;
-      /* اختياري تقني انضاف برمزه في استيراد قبل: ينتقل لخانته — وإلا انحسب في المعدل مرتين */
-      const k=completed.indexOf(x.code);
-      if(k>-1){ completed.splice(k,1); delete grades[x.code] }
-      return;
-    }
-    if(!completed.includes(x.code))completed.push(x.code); grades[x.code]=x.grade;
-  });
+  /* نفس إضافة البوت (PlanLogic.gradesApply): الخانة تاخذ درجة مادتها، والتقني المحفوظ برمزه ينتقل لخانته */
+  const st=PlanLogic.gradesApply(completed,grades,pick);
+  completed=st.completed; grades=st.grades;
+  pick.forEach(x=>{ if(x.slot)EL_FILL[x.slot]=x.code });
   PLAN_FLASH=new Set(pick.map(x=>x.slot||x.code));
   save('pmu_completed',completed); save('pmu_grades',grades); save('pmu_el_fill',EL_FILL); pushCompleted();
   giLog('added',{added:pick.length});
@@ -7704,6 +7679,22 @@ function enforceSlotAndRedraw(){
 let ACCOUNT=null, ACCOUNT_AT=0, ACCOUNT_LOADING=null;
 /* anon: يسمح بالنداء بلا جلسة — للمساعد وحده. بقية /api/me/* تبقى
    تحتاج رمزاً، والسيرفر يرفضها بلا رمز كما هي. */
+/* ═══ البوت كتب في حسابه (الدفعة ج — «يقرأها ويضيف من البوت») ═══
+   الصفحة تكتب جدوله ودرجاته بالفرق عن نسختها (writeSchedule · writeCompleted): صفحة مفتوحة من قبل ما تعرف
+   اللي أضافه البوت، فأول تعديل منها يمسحه. السيرفر يعدّ كتابات البوت لكل طالب (/api/me/sync — من الذاكرة)،
+   والصفحة تسأل أول ما يرجع لها: تغيّر الرقم ⇒ نسحب من حسابه (pullCloud) ونرسم */
+let SYNC_SEEN=null;
+async function botSyncCheck(){
+  if(!USER)return false;
+  let r=null;
+  try{ r=await meFetch('/api/me/sync','GET') }catch(e){ return false }
+  if(!r||!r.ok||typeof r.v!=='number')return false;
+  const was=SYNC_SEEN; SYNC_SEEN=r.v;
+  if(was===null||was===r.v)return false;
+  await pullCloud();
+  try{ renderPlan(); enforceSlotAndRedraw(); renderSchedule(); if(CUR_TAB==='today'){TODAY_HTML='';renderToday()} }catch(e){}
+  return true;
+}
 async function meFetch(path,method,body,anon){
   const {data}=await sb.auth.getSession();
   const tok=data&&data.session&&data.session.access_token;
@@ -8944,6 +8935,8 @@ async function resumeSync(){
       await refreshProfile();
     }
     await loadMonitored();
+    /* البوت أضاف لجدوله أو درجاته وهالصفحة مفتوحة من قبل؟ نسحب من حسابه (الدفعة ج) */
+    try{ await botSyncCheck() }catch(e){}
     /* تغيّرات الجامعة على جدوله — قراءة ودمج حقول فقط، بلا استبدال */
     try{ await syncSchedChanges() }catch(e){}
     /* بصمة النسخة: المثبَّت قد يكون على بناء قديم من أيام */
@@ -12103,6 +12096,7 @@ function redrawTodayAfterAuth(){
       ?'🚨 عشان تفعّل التنبيه الطارئ: سجّل دخولك بنفس حساب قوقل اللي دفعت منه — وبعدها نفتح لك «تفعيل».\nفتحت الرابط من تلقرام وما زبط الدخول؟ افتح jadwalik.com في Safari.'
       :'🚨 To enable urgent alerts: sign in with the Google account you paid with — then we open «Enable».\nOpened this from Telegram and sign-in fails? Open jadwalik.com in Safari.') }catch(e){} }
   if(USER){await pullCloud();setAuthUI();renderPlan();enforceSlotAndRedraw();redrawTodayAfterAuth();
+    botSyncCheck().catch(()=>{});       /* رقم كتابات البوت لحد الحين — الرجوع للصفحة يقارن به */
     loadAccount(true).then(()=>{ try{ if(CUR_TAB==='set')renderSettings() }catch(e){}
       try{ rrNotice(ACCOUNT) }catch(e){} });
     payReturn().catch(()=>{});          /* رجع من صفحة الدفع؟ */
@@ -12112,6 +12106,7 @@ function redrawTodayAfterAuth(){
   sb.auth.onAuthStateChange(async(ev,sess)=>{
     const was=!!USER;USER=sess?sess.user:null;
     if(USER&&!was){await pullCloud();setAuthUI();renderPlan();redrawTodayAfterAuth();
+      botSyncCheck().catch(()=>{});
       plansRefresh();
       payReturn().catch(()=>{}); if(PO_GO)poGo();}
     aiProbe().catch(()=>{});
