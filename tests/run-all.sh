@@ -114,6 +114,7 @@ run test-ai-file        "$S" "$F"
 run test-electives     "$S" "$F"
 run test-tg-file       "$S" "$F"
 run test-plan-publish  "$S" "$F" "$A"
+run test-print-ios     "$F"
 run test-ai-page        "$F"
 
 echo
