@@ -790,8 +790,9 @@ const IMP_OUT={added:['✅ أضاف','good'],closed:['قفل بلا إضافة',
   refused:['النموذج رفض','bad'],error:['خلل في القراءة','bad'],off:['المساعد مقفل','warn'],
   admin:['المساعد لك وحدك','warn'],nokey:['مفتاح المساعد ناقص','bad'],day:['خلصت أسئلته اليوم','warn'],
   term:['خلصت أسئلته للترم','warn'],month:['خلص سقف الشهر','bad'],unknown:['سقف الشهر ما انقرأ','bad'],
-  noprofile:['ما لقينا حسابه','bad']};
-const IMP_KIND={schedule:'📅 جدول',grades:'📋 درجات'};
+  noprofile:['ما لقينا حسابه','bad'],pages:['صفحات كثيرة','bad'],nomajor:['ما عرفنا تخصص الخطة','warn']};
+/* plan · other · auto: ملف أرفقه في المساعد (📎) — auto لو فشل قبل ما نعرف وش هو */
+const IMP_KIND={schedule:'📅 جدول',grades:'📋 درجات',plan:'📄 خطة (من المساعد)',other:'📎 ملف آخر (من المساعد)',auto:'📎 ملف (من المساعد)'};
 const IMP_SRC={pdf:'ملف PDF',image:'صورة',paste:'لصق أرقام',other:'ملف نوعه غير معروف'};
 function impWhen(d){
   const x=new Date(d); if(isNaN(x))return '—';
