@@ -2672,6 +2672,55 @@ function gradesApply(completed,grades,picks){
   return {completed:c,grades:g};
 }
 
+/* ═══ «الخطة الجديدة» من ملف اعتمده محمد — الدفعة د (قرار محمد، ٢ ديسمبر ٢٠٢٦: «نسخة جديدة اختيارية») ═══
+   ملف خطة رفعه طالب واعتمده محمد (✅ على تيليغرام) يصير «الخطة الجديدة» للتخصص **بلا نشر كود**: الحالية تصير «القديمة»
+   وتبقى الافتراضية (مثل الكيميكال)، والطالب اللي على الجديدة يختارها من بطاقة النسخة، ومحمد يخليها الافتراضية أو يشيلها
+   من اللوحة. السيرفر يحفظ القائمة في app_state ويلحقها بـ/plans.js، وpublishApply نفسها تطبّقها في الصفحة والسيرفر.
+   - تخصص له نسختان في الكود (الميكانيكال والكيميكال) ما ينطبق عليه: النسخة الثالثة ما لها مكان في بطاقة النسخة.
+   - كل نداء يرجّع اللي قبله أول ثم يطبّق القائمة كاملة — فالشيل وتبديل الافتراضي بنفس الدالة.
+   - الشكل يُفحص قبل ما يلمس PLANS (publishOk): خطة ناقصة تكسر «خطتي» لطلاب التخصص كلهم. وخانات الاختياري برموز
+     «N» (ACCT N1 …) غير رموز القديمة (ACCT E1): نفس الرمز بمعنى ثاني ينقل علامته للنسخة الثانية غلط. */
+const PUB_IDS=['F1','F2','S1','S2','J1','J2','R1','R2','T1','T2','SU'];
+const PUBLISHED={};           /* تخصص → خطته الأصلية (اللي في الكود) — للرجوع */
+/* اسم المادة في الخطة المنشورة نص من ملف رفعه طالب وقرأه النموذج — و«خطتي» ترسم الأسماء HTML (خطط الكود مضمونة):
+   حروف أسماء خططنا وحدها (السيرفر ينظّف بها، وpublishOk ترفض غيرها — فما يوصل الصفحة وسم ولا رمز) */
+const PUB_NAME_BAD=/[^A-Za-z0-9 &:\/.,()'+—-]+/g;
+function pubName(s){ return String(s==null?'':s).replace(PUB_NAME_BAD,' ').replace(/\s+/g,' ').trim().slice(0,90) }
+function publishOk(plan,major){
+  if(!/^[A-Z]{4}$/.test(String(major)))return false;
+  if(!plan||typeof plan!=='object'||!Array.isArray(plan.sems)||!plan.sems.length)return false;
+  if(!(Number(plan.total)>0)||typeof plan.name!=='string'||typeof plan.ar!=='string')return false;
+  const ids=new Set(), codes=new Set(), elRe=new RegExp('^'+major+' N\\d{1,2}$');
+  for(const s of plan.sems){
+    if(!s||!PUB_IDS.includes(s.id)||ids.has(s.id)||(s.label!==undefined&&typeof s.label!=='string')||!Array.isArray(s.courses)||!s.courses.length)return false;
+    ids.add(s.id);
+    for(const c of s.courses){
+      if(!c||typeof c.c!=='string'||typeof c.n!=='string'||!c.n||pubName(c.n)!==c.n||!Number.isInteger(c.h)||c.h<0||c.h>12||!Array.isArray(c.p))return false;
+      if(!(c.el?elRe.test(c.c):/^[A-Z]{2,5} \d{4}$/.test(c.c))||codes.has(c.c))return false;
+      codes.add(c.c);
+    }
+  }
+  /* متطلب لمادة ما لها وجود في الخطة يقفلها للأبد (test-plans) */
+  return plan.sems.every(s=>s.courses.every(c=>c.p.every(p=>typeof p==='string'&&codes.has(p)&&p!==c.c)));
+}
+function publishApply(list){
+  Object.keys(PUBLISHED).forEach(m=>{
+    PLANS[m]=PUBLISHED[m]; delete PLANS[m+'_OLD']; delete PLAN_ALT[m];
+    const i=PLAN_OLD_DEFAULT.indexOf(m); if(i>-1)PLAN_OLD_DEFAULT.splice(i,1);
+    delete PUBLISHED[m];
+  });
+  const done=[];
+  (Array.isArray(list)?list:[]).forEach(e=>{
+    const m=e&&String(e.major||'');
+    if(!/^[A-Z]{4}$/.test(m)||!PLANS[m]||PLAN_ALT[m]||PUBLISHED[m]||!publishOk(e.plan,m))return;
+    PUBLISHED[m]=PLANS[m];
+    PLANS[m+'_OLD']=PLANS[m]; PLANS[m]=e.plan; PLAN_ALT[m]=m+'_OLD';
+    if(e.def!=='new')PLAN_OLD_DEFAULT.push(m);
+    done.push(m);
+  });
+  return done;
+}
+
 const LOGIC = {
   PREP_MATH, PREP_MATH_NAME, PREP_EXIT, PREP_GATE_LANG, PREP_GATE_MATH,
   PREP_LEVELS, PREP_MATH_1,
@@ -2687,6 +2736,7 @@ const LOGIC = {
   nextTermCode, offerKnown, notOfferedIn,
   skipAhead, nextOffered, offerWarn, withTaking, suggestNext,
   electiveFill, gradesReview, gradesApply,
+  publishOk, publishApply, pubName,
 };
 
 const DATA = Object.assign({ PLANS, PLAN_ALT, REG_CAL, GUIDE }, LOGIC);
