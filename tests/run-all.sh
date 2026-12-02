@@ -111,6 +111,7 @@ run test-sync-terms     "$S" "$A"
 run test-plan-report    "$F" "$A"
 run test-plan-upload    "$S" "$F"
 run test-ai-file        "$S" "$F"
+run test-electives     "$S" "$F"
 run test-ai-page        "$F"
 
 echo
