@@ -1288,7 +1288,14 @@ FINA:{name:'Finance',ar:'التمويل',total:125,tech:{},sems:[
 {c:'FINA E6',n:'Accounting or Finance Elective',h:3,p:[],el:1}]}
 ]},
 
-MISY:{name:'Management Information Systems',ar:'نظم المعلومات الإدارية',total:125,tech:{},sems:[
+/* ═══ الخطة القديمة لنظم المعلومات الإدارية (قبل خطة خريف 2025/2026) ═══
+   خطة MISY قبل التحديث حرفاً بحرف — طلابها يختارونها من «خطتي»، وهي الافتراضية (PLAN_OLD_DEFAULT).
+   الفرق عن الجديدة ثمان مواد مقابل ثمان، و٣٨ مشتركة:
+     BUSI 3313 ←→ MKDM 3313 (Marketing Principles) · MISY 3322 ←→ MISY 4322 (Systems Analysis and Design)
+     BUSI 3321 (Operations Management) ←→ BUSI 3322 (Operations & Supply Chain Management)
+     MISY 3312 · MISY 4331 · MISY 4333 · MISY 4341 · خانة أعمال ثانية (E5)
+       ←→ MISY 3313 · MISY 4334 · MISY 4335 · MISY 4340 · BUSI 4343 */
+MISY_OLD:{name:'Management Information Systems',ar:'نظم المعلومات الإدارية',total:125,tech:{},sems:[
 {id:'F1',hrs:15,courses:[
 {c:'ALIS 1211',n:'Introduction to Islamic Culture',h:2,p:[]},
 {c:'COMM 1311',n:'Written Communication',h:3,p:[]},
@@ -1352,6 +1359,80 @@ MISY:{name:'Management Information Systems',ar:'نظم المعلومات الإ
 {c:'BUSI 4361',n:'Entrepreneurship',h:3,p:['BUSI 3313']},
 {c:'BUSI 4362',n:'Strategic Management',h:3,p:[]},
 {c:'MISY E5',n:'Business Elective II',h:3,p:[],el:1}]}
+]},
+
+/* ═══ خطة نظم المعلومات الإدارية الجديدة — «B.S. in Management Information Systems (MIS)
+   Applied to intake Fall 2025/2026» (Rev. 23rd Oct 2025) ═══
+   منقولة من PDF الخطة (رفعه محمد ٣ ديسمبر ٢٠٢٦) مادة مادة بأسمائها. مواد التحضيري واللغة (PRPM 0012 ·
+   PRPC/PRPW/PREE 0061 or its equivalent) ما تنكتب متطلبات — التحضيري له مستوياته ومواد البوابة (PREP_GATE_*).
+   و«Standing» مستوى (min): سنة ثانية ٣٠ · ثالثة ٦٠ · رابعة ٩٠، والتدريب «Minimum of 90 earned credit hours».
+   خانات الاختياري بنفس رموز القديمة ونفس معناها (العلامة تنتقل مع التبديل صح): E1 اجتماعية · E2 علوم طبيعية ·
+   E3 نظم معلومات · E4 أعمال. قوائمها في PDF، وما فيها «اختياري تقني» (tech) مثل باقي خطط الأعمال.
+   ملاحظة: الخطة لسا فيها ALIS بسلسلتها، والجامعة أعلنت آخر طرح لها (LAST_OFFER) — تنعلّم مثل باقي خطط ALIS. */
+MISY:{name:'Management Information Systems',ar:'نظم المعلومات الإدارية',total:125,tech:{},sems:[
+{id:'F1',label:'Freshman — الترم الأول',hrs:16,courses:[
+{c:'ALIS 1211',n:'Introduction to Islamic Culture',h:2,p:[]},
+{c:'COMM 1311',n:'Written Communications',h:3,p:[]},
+{c:'UNIV 1211',n:'Professional Development',h:2,p:[]},
+{c:'ECON 1312',n:'Introduction to Microeconomics',h:3,p:[]},
+{c:'MATH 1311',n:'Finite Math for Business',h:3,p:[]},
+{c:'MISY E1',n:'Social Science Elective',h:3,p:[],el:1}]},
+
+{id:'F2',label:'Freshman — الترم الثاني',hrs:15,courses:[
+{c:'ALIS 1212',n:'The Social System in Islam',h:2,p:['ALIS 1211']},
+{c:'COMM 1312',n:'Writing & Research',h:3,p:['COMM 1311']},
+{c:'UNIV 1212',n:'Critical Thinking',h:2,p:['UNIV 1211']},
+{c:'PHED 1111',n:'Active Living Lifestyle',h:1,p:[]},
+{c:'MATH 1312',n:'Calculus for Business',h:3,p:['MATH 1311']},
+{c:'MISY E2',n:'Natural Science Elective',h:4,p:[],el:1}]},
+
+{id:'S1',label:'Sophomore — الترم الأول',hrs:15,courses:[
+{c:'ALIS 2211',n:'Linguistic Communication Skills',h:2,p:['ALIS 1212']},
+{c:'ACCT 2311',n:'Fundamentals of Financial Accounting',h:3,p:[]},
+{c:'ASSE 2111',n:'Learning Outcome Assessment I',h:1,p:[],min:30},
+{c:'COMM 2311',n:'Oral Communications',h:3,p:['COMM 1312']},
+{c:'UNIV 1213',n:'Leadership & Teamwork',h:2,p:['UNIV 1212']},
+{c:'MISY 2311',n:'Introduction to Management Information Systems',h:3,p:[]},
+{c:'PHED 1112',n:'Healthy Behaviors and Management',h:1,p:['PHED 1111']}]},
+
+{id:'S2',label:'Sophomore — الترم الثاني',hrs:17,courses:[
+{c:'ALIS 2212',n:'The Biography of Prophet Mohammad',h:2,p:['ALIS 2211']},
+{c:'BUSI 2311',n:'Principles of Management',h:3,p:['COMM 1311','UNIV 1212']},
+{c:'COMM 2312',n:'Technical Communications',h:3,p:['COMM 2311']},
+{c:'MISY 2312',n:'Introduction to Programming',h:3,p:['MISY 2311']},
+{c:'ECON 1311',n:'Introduction to Macroeconomics',h:3,p:[]},
+{c:'MATH 1313',n:'Statistical Methods',h:3,p:[]}]},
+
+{id:'J1',label:'Junior — الترم الأول',hrs:14,courses:[
+{c:'ASSE 3211',n:'Learning Outcome Assessment II',h:2,p:['ASSE 2111'],min:60},
+{c:'MISY 2313',n:'Programming for Business Analytics',h:3,p:['MISY 2312']},
+{c:'MISY 3311',n:'Database Management',h:3,p:['MISY 2311']},
+{c:'BUSI 3311',n:'Legal Environment of Business',h:3,p:['ECON 1311']},
+{c:'ACCT 2321',n:'Managerial Accounting',h:3,p:['ACCT 2311']}]},
+
+{id:'J2',label:'Junior — الترم الثاني',hrs:15,courses:[
+{c:'MKDM 3313',n:'Marketing Principles',h:3,p:['BUSI 2311']},
+{c:'FINA 3311',n:'Financial Management Principles',h:3,p:['ACCT 2321']},
+{c:'MISY 3313',n:'Business Analytics',h:3,p:['BUSI 2311','MISY 2311','MATH 1313']},
+{c:'BUSI 3322',n:'Operations & Supply Chain Management',h:3,p:['MATH 1313','BUSI 2311']},
+{c:'BUSI 3312',n:'Organizational Behavior',h:3,p:['BUSI 2311']}]},
+
+{id:'SU',label:'Summer — التدريب',hrs:3,courses:[
+{c:'BUSI 4351',n:'Internship',h:3,p:[],min:90}]},
+
+{id:'R1',label:'Senior — الترم الأول',hrs:15,courses:[
+{c:'MISY 4322',n:'Systems Analysis and Design',h:3,p:['MISY 2313']},
+{c:'MISY 4334',n:'Managerial Analytics',h:3,p:['MISY 3313']},
+{c:'MISY 4335',n:'Machine Learning for Business',h:3,p:['MISY 2313']},
+{c:'BUSI 4361',n:'Entrepreneurship & Innovation',h:3,p:['MKDM 3313','BUSI 3322','FINA 3311']},
+{c:'MISY E4',n:'Business Elective',h:3,p:[],el:1}]},
+
+{id:'R2',label:'Senior — الترم الثاني',hrs:15,courses:[
+{c:'ASSE 4311',n:'Learning Outcome Assessment III',h:3,p:['ASSE 3211'],min:90},
+{c:'MISY 4340',n:'Big Data and Mining',h:3,p:['MISY 4335']},
+{c:'BUSI 4343',n:'Project Management',h:3,p:['BUSI 3322']},
+{c:'BUSI 4362',n:'Strategy and Competitiveness',h:3,p:['MKDM 3313','FINA 3311','BUSI 3322']},
+{c:'MISY E3',n:'MIS Elective',h:3,p:[],el:1}]}
 ]},
 
 HRMT:{name:'Human Resource Management',ar:'إدارة الموارد البشرية',total:128,tech:{},sems:[
@@ -1565,11 +1646,12 @@ LAWB:{name:'Law',ar:'القانون',total:138,tech:{},sems:[
 
 /* ═══ نسخة الخطة: تخصص → مفتاح خطته القديمة ═══
    PLAN_VER (اختيار الطالب) يبقى في الصفحة — هذا بيانات، وذاك حالة. */
-const PLAN_ALT={MEEN:'MEEN_OLD',CHEN:'CHEN_OLD'};              /* تخصص → مفتاح خطته القديمة */
+const PLAN_ALT={MEEN:'MEEN_OLD',CHEN:'CHEN_OLD',MISY:'MISY_OLD'};              /* تخصص → مفتاح خطته القديمة */
 /* تخصصات افتراضها الخطة القديمة، والجديدة يختارها طالبها من «خطتي».
    الكيميكال — قرار محمد (٢١ أكتوبر ٢٠٢٦): «نخليه عالقديمة افتراضي عشان ما ياثر على احد».
+   ونظم المعلومات بنفس القاعدة (خطة خريف 2025/2026 — ٣ ديسمبر ٢٠٢٦): الخطة الجديدة اختيارية لطالبها.
    (الميكانيكال افتراضه الجديدة كما كان.) */
-const PLAN_OLD_DEFAULT=['CHEN'];
+const PLAN_OLD_DEFAULT=['CHEN','MISY'];
 
 /* ═══════════ تواريخ التسجيل حسب المستوى ═══════════
    التسجيل المبكر للترم الثاني ٢٠٢٦–٢٠٢٧ — إيميل القبول والتسجيل «Online Early Registration for Spring Semester
@@ -2335,7 +2417,8 @@ const offerOnly=c=>Object.prototype.hasOwnProperty.call(OFFER_ONLY,c);
    «Phase-Out of ALIS Courses Under the Old Degree Plan» (Registrar Office — صوّره محمد): مواد ALIS
    «will no longer be offered after the specified semesters». مادة ← **آخر ترم تُطرح فيه**، وبعده ما
    تُطرح أبداً. **لكل التخصصات** لا OFFER_MAJORS وحدها: المادة في خطته = خطته قديمة (الخطتان الجديدتان
-   — الميكانيكال والكيميكال — فيهما ISLM 1221 بدلها، وعشرون خطة عندنا فيها ALIS). قبل آخر ترم ما نعرف
+   للميكانيكال والكيميكال فيهما ISLM 1221 بدلها، وواحد وعشرون خطة عندنا فيها ALIS — منها نظم المعلومات بنسختيها:
+   خطة خريف 2025/2026 لسا فيها ALIS). قبل آخر ترم ما نعرف
    عنها غير إنها تُطرح (مثل أي مادة برّا جدول الطرح)، وآخر ترم = «آخر فرصة» بلا رجعة، وبعده «انتهى
    طرحها — راجع مرشدك» (الإعلان نفسه يقولها) — **ما نخترع بديلاً ولا نشيلها من الخطة**. */
 const LAST_OFFER={
@@ -2676,7 +2759,7 @@ function gradesApply(completed,grades,picks){
    ملف خطة رفعه طالب واعتمده محمد (✅ على تيليغرام) يصير «الخطة الجديدة» للتخصص **بلا نشر كود**: الحالية تصير «القديمة»
    وتبقى الافتراضية (مثل الكيميكال)، والطالب اللي على الجديدة يختارها من بطاقة النسخة، ومحمد يخليها الافتراضية أو يشيلها
    من اللوحة. السيرفر يحفظ القائمة في app_state ويلحقها بـ/plans.js، وpublishApply نفسها تطبّقها في الصفحة والسيرفر.
-   - تخصص له نسختان في الكود (الميكانيكال والكيميكال) ما ينطبق عليه: النسخة الثالثة ما لها مكان في بطاقة النسخة.
+   - تخصص له نسختان في الكود (الميكانيكال والكيميكال ونظم المعلومات) ما ينطبق عليه: النسخة الثالثة ما لها مكان في بطاقة النسخة.
    - كل نداء يرجّع اللي قبله أول ثم يطبّق القائمة كاملة — فالشيل وتبديل الافتراضي بنفس الدالة.
    - الشكل يُفحص قبل ما يلمس PLANS (publishOk): خطة ناقصة تكسر «خطتي» لطلاب التخصص كلهم. وخانات الاختياري برموز
      «N» (ACCT N1 …) غير رموز القديمة (ACCT E1): نفس الرمز بمعنى ثاني ينقل علامته للنسخة الثانية غلط. */
