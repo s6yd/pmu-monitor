@@ -3634,6 +3634,8 @@ async function inBatches(items, size, fn) {
     })));
   }
 }
+/* صفوف «كل الشعب» (حجزها وحالتها): حالتها JSON لكل صف فطلب لكل صف — متوازية بهالعدد لا ورا بعض */
+const COURSE_WRITE_BATCH = 10;
 
 /* ═══ جنس صاحب مراقبة «كل الشعب» ═══
    الصف ما يحفظ هل صاحبه طالب أو طالبة. نعرفه من أرقام شعبه بقاعدة tagGender نفسها (1xx طلاب · 2xx
@@ -3819,6 +3821,8 @@ function logCycle(c) {
 }
 
 const FOLLOWUP_AFTER = 10 * 60 * 1000;   /* نسأل الطالب بعد عشر دقائق */
+/* أسئلة المتابعة تمشي جنب الدورة (قفل: نسخة وحدة شغّالة — ما يوصل الطالب نفس السؤال مرتين) */
+let FOLLOWUP_BUSY = false;
 
 /* ═══ سؤال المتابعة: «سجّلتها؟» ═══
    يشتغل مع كل دورة مراقبة. الموعد مخزّن في القاعدة، فإعادة نشر
@@ -3913,8 +3917,15 @@ async function runMonitorCycle() {
                  notified: 0, terms: 0, snapshot: 0, sec: 0, error: null };
 
   try {
-    /* أسئلة المتابعة المستحقة — مستقلة عن وجود صفوف مراقبة متغيّرة */
-    stat.followups = await sendFollowups().catch(() => 0);
+    /* أسئلة المتابعة المستحقة — مستقلة عن وجود صفوف مراقبة متغيّرة. **بلا انتظار** (فحص ما قبل التسجيل، ٥ ديسمبر
+       ٢٠٢٦): كانت تنرسل ورا بعض (رسالة · ٠٫٤ ثانية · كتابة — قرابة ثانية للسؤال، لين ٥٠) **قبل** سحب الجدول، والسؤال
+       يجي بعد عشر دقائق من كل «فتحت» — فبعد موجة فتح تتأخر كل دورة بعدها قرابة دقيقة وقت الذروة. الحين تمشي جنبها
+       بقفلها، و«فتحت» ما تنتظرها */
+    if (!FOLLOWUP_BUSY) {
+      FOLLOWUP_BUSY = true;
+      sendFollowups().then(n => { stat.followups = n }).catch(() => {})
+        .finally(() => { FOLLOWUP_BUSY = false });
+    }
     stat.expired = await dropExpired().catch(() => 0);
 
     /* sbAll لا sb: sb تقصّ عند ١٠٠٠ صف بلا خطأ — فالمراقبة رقم ١٠٠١ كانت
@@ -4349,7 +4360,10 @@ async function runMonitorCycle() {
     sendList.forEach(x => { if (x.courseScope) courseRows.set(x.m.id, x.m) });
     const stateOf = new Map(courseStateUpdates.map(u => [u.id, u.state]));
     const claimAt = new Date().toISOString(), courseLost = new Set();
-    for (const [id, m] of courseRows) {
+    /* متوازية بدفعات (COURSE_WRITE_BATCH): كل صف حجزه لحاله، وكانت ورا بعض — فكل «فتحت» (والشعبة بعينها معها)
+       تنتظر رحلة للقاعدة لكل صف «كل الشعب» قبلها (فحص ما قبل التسجيل المبكر، ٥ ديسمبر ٢٠٢٦). ورمية غير متوقعة
+       = ما انحجز: ما نرسل بلا حجز */
+    await inBatches([...courseRows], COURSE_WRITE_BATCH, async ([id, m]) => { try {
       const claim = () => sb('PATCH', 'monitored_courses', {
         query: `?id=eq.${id}&notified_at=` +
                (m.notified_at == null ? 'is.null' : 'eq.' + encodeURIComponent(m.notified_at)),
@@ -4367,7 +4381,7 @@ async function runMonitorCycle() {
         else if (Array.isArray(seen) && seen[0]) r = await claim();
       }
       if (!(Array.isArray(r) && r.length)) courseLost.add(id);
-    }
+    } catch (e) { courseLost.add(id) } });
     if (courseLost.size) {
       stat.claimLost = (stat.claimLost || 0) + courseLost.size;
       sendList = sendList.filter(x => !courseLost.has(x.m.id));
@@ -4526,7 +4540,7 @@ async function runMonitorCycle() {
     /* الفاشل من المادة كاملة يرجع لحاله القديم في sections_state (أو ينشال لو جديد) —
        بشرط حجزنا: نسخة حجزت بعدنا كتبت أحدث منه. وما وصل منها شي ⇒ notified_at يرجع */
     const sentIds = new Set(notified);
-    for (const [id, xs] of courseBack) {
+    await inBatches([...courseBack], COURSE_WRITE_BATCH, async ([id, xs]) => {
       const st = Object.assign({}, stateOf.get(id));
       for (const x of xs) {
         const crn = String(x.live.crn);
@@ -4538,17 +4552,17 @@ async function runMonitorCycle() {
         query: `?id=eq.${id}&notified_at=eq.${encodeURIComponent(claimAt)}`,
         body, prefer: 'return=minimal'
       }).catch(() => {});
-    }
-    /* وحالة باقي صفوف المادة (تغيّرت بلا إشعار يطلع منّا — قفلت · محجوب) بلا شرط */
-    for (const u of courseStateUpdates) {
-      if (courseRows.has(u.id)) continue;      /* انكتبت مع الحجز — أو حجزتها نسخة ثانية */
-      if (holdCourse.has(u.id)) continue;      /* مؤجّلة (ملف صاحبها ما انقرأ): الدورة الجاية تلقى نفس الفرق */
-      await sb('PATCH', 'monitored_courses', {
-        query: `?id=eq.${u.id}`,
-        body: { sections_state: u.state },
-        prefer: 'return=minimal'
-      }).catch(() => {});
-    }
+    });
+    /* وحالة باقي صفوف المادة (تغيّرت بلا إشعار يطلع منّا — قفلت · محجوب) بلا شرط — متوازية بدفعات مثل الحجز:
+       ورا بعض كانت تأخّر نهاية الدورة (والفحص الجاي يبدأ بعدها) رحلة للقاعدة لكل صف */
+    await inBatches(courseStateUpdates.filter(u =>
+      !courseRows.has(u.id) &&                 /* انكتبت مع الحجز — أو حجزتها نسخة ثانية */
+      !holdCourse.has(u.id)),                  /* مؤجّلة (ملف صاحبها ما انقرأ): الدورة الجاية تلقى نفس الفرق */
+    COURSE_WRITE_BATCH, u => sb('PATCH', 'monitored_courses', {
+      query: `?id=eq.${u.id}`,
+      body: { sections_state: u.state },
+      prefer: 'return=minimal'
+    }).catch(() => {}));
 
     /* ── 7. تعليم المُشعَرين بالجملة ── */
     for (let i = 0; i < notified.length; i += 200) {
@@ -14395,7 +14409,41 @@ async function remindersTick() {
   } finally { REMIND_BUSY = false }
 }
 
-const server = http.createServer(async (req, res) => {
+/* ═══ شبكة أمان الطلبات ═══
+   المعالج async: خطأ ما انمسك داخله يصير «رفضاً بلا معالج» فيطلّع Node من العملية — السيرفر كله يطيح. صارت في
+   الإنتاج (٤ ديسمبر ٢٠٢٦، 09:44 UTC): /api/me/ai أرسل 200 ثم تعثّرت قراءة من القاعدة، فحاول يرسل 500 فوق الرد
+   (ERR_HTTP_HEADERS_SENT) وخرج السيرفر — Render رجّعه بعد ثوانٍ. لكن يوم التسجيل القاعدة أبطأ، وانهيار وسط دورة
+   المراقبة يترك شعبة «مفتوحة» محجوزة بلا إشعار. هنا نمسك أي خطأ من أي نقطة: سطر في السجل (الطريقة والمسار بلا
+   الاستعلام — فيه رموز أحياناً) و«آخر خطأ» في اللوحة وإنذار مرة بالساعة (alert)، و500 لو ما انرسل رد، وإلا نقفل
+   الرد. النقاط نفسها ما تغيّرت. test-req-guard يقتطع ما بين العلامتين. */
+let REQ_FAULTS = 0;
+function reqFault(req, res, e) {
+  REQ_FAULTS++;
+  let path = '';
+  try { path = String(req.url || '').split('?')[0].slice(0, 80) } catch (x) {}
+  const where = String(req.method || '') + ' ' + path;
+  const msg = String((e && (e.code || e.message)) || e).slice(0, 160);
+  console.log('request fault: ' + where + ' — ' + msg);
+  OPS.lastError = { at: Date.now(), where: 'request ' + where, msg };
+  Promise.resolve().then(() => alert('req-fault', 'خطأ في طلب — مسكناه والسيرفر ما طاح',
+    `${esc(where)}\n<code>${esc(msg)}</code>`)).catch(() => {});
+  try {
+    if (!res.headersSent) {
+      const api = path.startsWith('/api/');
+      res.writeHead(500, { 'Content-Type': api ? 'application/json' : 'text/plain; charset=utf-8',
+                           'Cache-Control': 'no-store' });
+      res.end(api ? JSON.stringify({ error: 'تعذّر' }) : 'تعذّر — جرّب مرة ثانية');
+    } else if (!res.writableEnded) res.end();
+  } catch (x) { try { res.destroy() } catch (y) {} }
+}
+const reqGuard = fn => (req, res) => {
+  let p;
+  try { p = fn(req, res) } catch (e) { p = Promise.reject(e) }
+  Promise.resolve(p).catch(e => reqFault(req, res, e));
+};
+/* ═══ نهاية شبكة أمان الطلبات ═══ */
+
+const server = http.createServer(reqGuard(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Token');
@@ -15700,8 +15748,10 @@ const server = http.createServer(async (req, res) => {
     const ip = clientIP(req);
     try {
       if (req.method !== 'POST') {
+        /* الحالة أول ثم الرد: كان 200 ينرسل قبلها، فقراءة تتعثّر من القاعدة ⇒ 500 فوق الرد وانهار السيرفر (٤ ديسمبر) */
+        const st = await aiStatus(user ? user.id : null, { ip });
         res.writeHead(200);
-        res.end(JSON.stringify(await aiStatus(user ? user.id : null, { ip })));
+        res.end(JSON.stringify(st));
         return;
       }
       const b = await readBody(req);
@@ -15717,7 +15767,8 @@ const server = http.createServer(async (req, res) => {
                                guest: !!r.guest,
                                proposal: r.proposal || null }));
     } catch (e) {
-      res.writeHead(500); res.end(JSON.stringify({ error: 'تعذّر' }));
+      if (!res.headersSent) { res.writeHead(500); res.end(JSON.stringify({ error: 'تعذّر' })) }
+      else if (!res.writableEnded) res.end();
     }
     return;
   }
@@ -16113,7 +16164,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.writeHead(404);
   res.end(notFoundPage());
-});
+}));
 
 /* ═══ ساعة التأكيد المستقلة ═══
    المزامنة ما تملك ساعة خاصة — تنطلق فقط لما تسحب دورة المراقبة.
