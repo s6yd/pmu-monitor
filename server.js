@@ -14395,7 +14395,41 @@ async function remindersTick() {
   } finally { REMIND_BUSY = false }
 }
 
-const server = http.createServer(async (req, res) => {
+/* ═══ شبكة أمان الطلبات ═══
+   المعالج async: خطأ ما انمسك داخله يصير «رفضاً بلا معالج» فيطلّع Node من العملية — السيرفر كله يطيح. صارت في
+   الإنتاج (٤ ديسمبر ٢٠٢٦، 09:44 UTC): /api/me/ai أرسل 200 ثم تعثّرت قراءة من القاعدة، فحاول يرسل 500 فوق الرد
+   (ERR_HTTP_HEADERS_SENT) وخرج السيرفر — Render رجّعه بعد ثوانٍ. لكن يوم التسجيل القاعدة أبطأ، وانهيار وسط دورة
+   المراقبة يترك شعبة «مفتوحة» محجوزة بلا إشعار. هنا نمسك أي خطأ من أي نقطة: سطر في السجل (الطريقة والمسار بلا
+   الاستعلام — فيه رموز أحياناً) و«آخر خطأ» في اللوحة وإنذار مرة بالساعة (alert)، و500 لو ما انرسل رد، وإلا نقفل
+   الرد. النقاط نفسها ما تغيّرت. test-req-guard يقتطع ما بين العلامتين. */
+let REQ_FAULTS = 0;
+function reqFault(req, res, e) {
+  REQ_FAULTS++;
+  let path = '';
+  try { path = String(req.url || '').split('?')[0].slice(0, 80) } catch (x) {}
+  const where = String(req.method || '') + ' ' + path;
+  const msg = String((e && (e.code || e.message)) || e).slice(0, 160);
+  console.log('request fault: ' + where + ' — ' + msg);
+  OPS.lastError = { at: Date.now(), where: 'request ' + where, msg };
+  Promise.resolve().then(() => alert('req-fault', 'خطأ في طلب — مسكناه والسيرفر ما طاح',
+    `${esc(where)}\n<code>${esc(msg)}</code>`)).catch(() => {});
+  try {
+    if (!res.headersSent) {
+      const api = path.startsWith('/api/');
+      res.writeHead(500, { 'Content-Type': api ? 'application/json' : 'text/plain; charset=utf-8',
+                           'Cache-Control': 'no-store' });
+      res.end(api ? JSON.stringify({ error: 'تعذّر' }) : 'تعذّر — جرّب مرة ثانية');
+    } else if (!res.writableEnded) res.end();
+  } catch (x) { try { res.destroy() } catch (y) {} }
+}
+const reqGuard = fn => (req, res) => {
+  let p;
+  try { p = fn(req, res) } catch (e) { p = Promise.reject(e) }
+  Promise.resolve(p).catch(e => reqFault(req, res, e));
+};
+/* ═══ نهاية شبكة أمان الطلبات ═══ */
+
+const server = http.createServer(reqGuard(async (req, res) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-Admin-Token');
@@ -15700,8 +15734,10 @@ const server = http.createServer(async (req, res) => {
     const ip = clientIP(req);
     try {
       if (req.method !== 'POST') {
+        /* الحالة أول ثم الرد: كان 200 ينرسل قبلها، فقراءة تتعثّر من القاعدة ⇒ 500 فوق الرد وانهار السيرفر (٤ ديسمبر) */
+        const st = await aiStatus(user ? user.id : null, { ip });
         res.writeHead(200);
-        res.end(JSON.stringify(await aiStatus(user ? user.id : null, { ip })));
+        res.end(JSON.stringify(st));
         return;
       }
       const b = await readBody(req);
@@ -15717,7 +15753,8 @@ const server = http.createServer(async (req, res) => {
                                guest: !!r.guest,
                                proposal: r.proposal || null }));
     } catch (e) {
-      res.writeHead(500); res.end(JSON.stringify({ error: 'تعذّر' }));
+      if (!res.headersSent) { res.writeHead(500); res.end(JSON.stringify({ error: 'تعذّر' })) }
+      else if (!res.writableEnded) res.end();
     }
     return;
   }
@@ -16113,7 +16150,7 @@ const server = http.createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   res.writeHead(404);
   res.end(notFoundPage());
-});
+}));
 
 /* ═══ ساعة التأكيد المستقلة ═══
    المزامنة ما تملك ساعة خاصة — تنطلق فقط لما تسحب دورة المراقبة.
