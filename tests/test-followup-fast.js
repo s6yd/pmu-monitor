@@ -20,7 +20,15 @@ if (process.argv.includes('--child')) {
   const [outPort, port] = process.argv.slice(-2).map(Number);
   /* ساعة السيرفر على يوم برّا نوافذ التسجيل — ترم التسجيل = ترم الدراسة (202710) في أي يوم ينشغّل فيه الاختبار */
   const at = process.argv.find(a => a.startsWith('--at='));
-  if (at) { const shift = Date.parse(at.slice(5)) - Date.now(), now = Date.now.bind(Date); Date.now = () => now() + shift }
+  /* الساعة كلها تنزاح: Date.now و new Date() بلا وسيط (sendFollowups تقارن بها). إزاحة Date.now وحدها كانت تخلّي
+     سؤال متابعة «فتحت» هالاختبار يستحق بعد ثوانٍ — ساعة اليوم الحقيقي بعد ساعة الاختبار */
+  if (at) {
+    const R = Date, shift = Date.parse(at.slice(5)) - R.now(), now = R.now.bind(R);
+    global.Date = class extends R {
+      constructor(...a) { if (a.length) super(...a); else super(now() + shift) }
+      static now() { return now() + shift }
+    };
+  }
   const https = require('https');
   https.request = (opts, cb) => http.request({ hostname: '127.0.0.1', port: outPort, path: opts.path,
     method: opts.method, headers: Object.assign({}, opts.headers, { 'x-host': opts.hostname }) }, cb);
