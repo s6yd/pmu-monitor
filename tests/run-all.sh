@@ -118,6 +118,7 @@ run test-plan-publish  "$S" "$F" "$A"
 run test-print-ios     "$F"
 run test-req-guard     "$S"
 run test-followup-fast "$S"
+run test-course-claim-fast "$S"
 run test-ai-page        "$F"
 
 echo
