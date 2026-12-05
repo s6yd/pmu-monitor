@@ -275,6 +275,22 @@ const SCEN = {
       'واللوحة: المصدر «بانر» وتحذير «المراقبة من بانر (احتياط)»');
     c.kill('SIGKILL');
   },
+  /* شكل بانر الحقيقي — مقارنة جدول الربيع من ماستر سكجول وبانر (٥ ديسمبر ٢٠٢٦، طلب محمد): 1663 شعبة بالاثنين وحالتها
+     نفسها كلها، و1120 منها في بانر السعة 0 والمقاعد الباقية 30 («30 of 0 seats remain») وماستر سكجول يقول OPEN.
+     فالحالة من المقاعد الباقية (seatsAvailable) **لا من السعة − المسجّلين** (كانت بتطابق 544 من 1663 بس) */
+  async realShape(t) {
+    const DB = base(); user(DB, 1); watch(DB, 1, '30011', 'CLOSE');
+    user(DB, 2); watch(DB, 2, '30012', 'OPEN');
+    const odd = Object.assign(bsec('30011', '101', 30), { maximumEnrollment: 0, enrollment: 0 });   /* «30 of 0» */
+    const st = await makeOutside({ DB, pmu: { mode: 'down' }, ban: { data: [odd, bsec('30012', '102', 0)] } });
+    const c = instance(st); await ready(c);
+    await cycleOf(c, 6000);
+    t.eq(msgsTo(st, 901).filter(m => /فتحت/.test(m.text)).length, 1,
+      '**«30 of 0» (السعة صفر وباقي 30 مقعد) مفتوحة — مثل ماستر سكجول**: صاحبها وصله «فتحت»');
+    t.eq([msgsTo(st, 902).length, DB.monitored_courses.find(x => x.crn === '30012').last_status], [0, 'CLOSE'],
+      'و«0 of 30» مقفلة، بلا إشعار');
+    c.kill('SIGKILL');
+  },
   async pages(t) {
     const data = [];
     for (let i = 0; i < 1140; i++) data.push(bsec(String(31000 + i), String(100 + (i % 90)), i === 1100 ? 3 : 0));
